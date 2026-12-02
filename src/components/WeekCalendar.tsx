@@ -23,6 +23,7 @@ const MONTH_ROW_H = 46;
 const MONTH_BOTTOM_PAD = 24;
 const MONTH_CELL_W = 24;
 const MONTH_SEL_SIZE = 36;
+const DOT = 5;
 
 const monthHeight = (rows: number) => MONTH_DAY_TOP + MONTH_ROW_H * (rows - 1) + 22 + MONTH_BOTTOM_PAD;
 
@@ -35,7 +36,14 @@ type Props = {
   onGrab?: () => void;
   /** 핸들을 놓을 때 (바깥 스크롤 해제용) */
   onRelease?: () => void;
+  /** 할 일이 있는 날짜 ("YYYY-MM-DD"). 날짜 아래에 점으로 표시 */
+  markedDates?: Set<string>;
+  /** 월간에서 보고 있는 달이 바뀔 때 (점 표시용 데이터 조회) */
+  onViewMonthChange?: (y: number, m: number) => void;
 };
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const keyOf = (d: SelDate) => `${d.y}-${pad2(d.m + 1)}-${pad2(d.day)}`;
 
 const tap = (fn: () => Promise<unknown>) => {
   try {
@@ -46,7 +54,7 @@ const tap = (fn: () => Promise<unknown>) => {
 const sameDay = (a: SelDate, b: SelDate) => a.y === b.y && a.m === b.m && a.day === b.day;
 
 /** 주간 박스 캘린더 ↔ 월간 카드 캘린더 (핸들 드래그로 펼치기/접기) */
-export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease }: Props) {
+export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease, markedDates, onViewMonthChange }: Props) {
   const progress = useRef(new Animated.Value(0)).current; // 0=주간, 1=월간
   const grab = useRef(new Animated.Value(0)).current;
   const progressVal = useRef(0);
@@ -61,6 +69,7 @@ export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease
     setViewY(selected.y);
     setViewM(selected.m);
   }, [selected.y, selected.m]);
+  useEffect(() => { onViewMonthChange?.(viewY, viewM); }, [viewY, viewM]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const id = progress.addListener(({ value }) => {
@@ -183,6 +192,7 @@ export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease
                 >
                   {d.day}
                 </AppText>
+                {markedDates?.has(keyOf(d)) ? <View style={styles.weekDot} /> : null}
               </Pressable>
             );
           })}
@@ -234,6 +244,7 @@ export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease
                       >
                         {d}
                       </AppText>
+                      {markedDates?.has(keyOf(cellDate)) ? <View style={[styles.monthDot, sel && styles.monthDotSel]} /> : null}
                     </Pressable>
                   );
                 })}
@@ -287,6 +298,10 @@ const styles = StyleSheet.create({
     width: MONTH_SEL_SIZE, height: MONTH_SEL_SIZE, borderRadius: BOX_RADIUS,
     backgroundColor: COLORS.primary,
   },
+  // 할 일이 있는 날 표시 점
+  weekDot: { position: 'absolute', bottom: 3, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: COLORS.primary },
+  monthDot: { position: 'absolute', top: 28, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: COLORS.primary },
+  monthDotSel: { top: 32 },
   // 핸들
   handleWrap: {
     position: 'absolute', left: 0, right: 0, bottom: -27, height: 24,

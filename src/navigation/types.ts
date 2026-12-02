@@ -1,3 +1,5 @@
+import type { TodoResponse } from '../api/todoApi';
+
 export interface TaskParam {
   /** 서버 Todo ID (완료 처리에 사용) */
   id?: number;
@@ -22,7 +24,8 @@ export type RootStackParamList = {
   ChangePassword: undefined;
   AppSettings: undefined;
   PushSettings: undefined;
-  TaskCreate: undefined;
+  /** todo 를 넘기면 수정 모드, startDate("YYYY-MM-DD")를 넘기면 시작·종료 날짜 기본값 */
+  TaskCreate: { todo?: TodoResponse; startDate?: string } | undefined;
   CompletedTasks: undefined;
   RecurrenceManage: undefined,
   Timer: { task: TaskParam; /** 이 작업 다음에 보여줄 작업 */ nextTask?: TaskParam | null };

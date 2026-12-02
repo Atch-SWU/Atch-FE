@@ -38,3 +38,9 @@ const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
 export function seoulDateFromMs(ms: number): string {
   return new Date(ms + SEOUL_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** UTC ISO 시각 → 서울 벽시계 값을 로컬 필드로 가진 Date (날짜·시간 선택기에 채울 때 사용) */
+export function seoulWallClock(iso: string): Date {
+  const d = new Date(Date.parse(iso) + SEOUL_OFFSET_MS);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes());
+}

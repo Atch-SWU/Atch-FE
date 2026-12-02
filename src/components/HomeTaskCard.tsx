@@ -1,5 +1,6 @@
 import { View, Pressable, StyleSheet } from 'react-native';
 import AppText from './AppText';
+import SwipeDeleteRow from './SwipeDeleteRow';
 import PlayIcon from '../assets/icon/play.svg';
 import { COLORS, SPACING } from '../constants/token';
 
@@ -9,11 +10,14 @@ interface HomeTaskCardProps {
   /** 예: "예상 30분" */
   estimateText: string;
   onPressPlay?: () => void;
+  /** 왼쪽 스와이프 → 연필(수정) 탭 시 (없으면 스와이프 불가) */
+  onEdit?: () => void;
 }
 
 /** 홈 오늘 할 일 카드 (피그마 6:5624: r16 흰 배경, 상위작업 있으면 114h / 없으면 94h) */
-export default function HomeTaskCard({ title, parent, estimateText, onPressPlay }: HomeTaskCardProps) {
+export default function HomeTaskCard({ title, parent, estimateText, onPressPlay, onEdit }: HomeTaskCardProps) {
   return (
+    <SwipeDeleteRow onEdit={onEdit} radius={16}>
     <View style={styles.card}>
       <View style={styles.texts}>
         {estimateText ? (
@@ -28,6 +32,7 @@ export default function HomeTaskCard({ title, parent, estimateText, onPressPlay 
         <PlayIcon width={18} height={18} color={COLORS.iconWeak} />
       </Pressable>
     </View>
+    </SwipeDeleteRow>
   );
 }
 

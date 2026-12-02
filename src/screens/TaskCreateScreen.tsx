@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import { View, ScrollView, Pressable, Alert, TextInput, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,12 +18,12 @@ import AiLoadingDialog from '../components/AiLoadingDialog';
 import ChevronLeft from '../assets/icon/chevron-left.svg';
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
-import { createTodo, getErrorMessage } from '../api/todoApi';
+import { createTodo, updateTodo, getErrorMessage } from '../api/todoApi';
 import { ApiError } from '../api/apiClient';
 import {
   createDecomposedTodos, createDraft, decomposeTask, predictTime, predictTimeBatch, Schedule,
 } from '../api/aiApi';
-import { toDateString, toTimeString } from '../utils/date';
+import { toDateString, toTimeString, seoulWallClock } from '../utils/date';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TaskCreate'>;
 
@@ -60,13 +60,39 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
   );
 }
 
-export default function TaskCreateScreen({ navigation }: Props) {
-  const [name, setName] = useState('');
-  const [allDay, setAllDay] = useState(false);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [startTime, setStartTime] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
-  const [endTime, setEndTime] = useState<Date | null>(null);
+export default function TaskCreateScreen({ navigation, route }: Props) {
+  // 수정 모드: 기존 투두 값으로 채우고 저장 시 PUT. (세부 분량 나누기·AI 예측은 생성 때만 지원)
+  const editing0 = route.params?.todo ?? null;
+  const isEdit = editing0 != null;
+  const init = useMemo(() => {
+    if (!editing0) return null;
+    const s = seoulWallClock(editing0.startAt);
+    const e = seoulWallClock(editing0.dueAt);
+    const secOfDay = (d: Date) => d.getHours() * 3600 + d.getMinutes() * 60;
+    const allDayish = editing0.allDay || (secOfDay(s) === 0 && secOfDay(e) >= 24 * 3600 - 60);
+    const est = editing0.userEstimatedDurationMinutes ?? 0;
+    return {
+      allDay: editing0.allDay,
+      start: s, end: e,
+      noTimes: allDayish,
+      hours: est >= 60 ? String(Math.floor(est / 60)) : '',
+      minutes: est > 0 && est % 60 > 0 ? String(est % 60) : '',
+    };
+  }, [editing0]);
+
+  const [name, setName] = useState(editing0?.title ?? '');
+  const [allDay, setAllDay] = useState(init?.allDay ?? false);
+  // 캘린더에서 고른 날짜로 추가하는 경우 시작·종료 날짜 기본값으로 채운다
+  const presetDate = useMemo(() => {
+    const str = route.params?.startDate;
+    if (!str || editing0) return null;
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }, [route.params?.startDate, editing0]);
+  const [startDate, setStartDate] = useState<Date | null>(init?.start ?? presetDate);
+  const [startTime, setStartTime] = useState<Date | null>(init && !init.noTimes ? init.start : null);
+  const [endDate, setEndDate] = useState<Date | null>(init?.end ?? presetDate);
+  const [endTime, setEndTime] = useState<Date | null>(init && !init.noTimes ? init.end : null);
 
   const [aiSplit, setAiSplit] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
@@ -77,14 +103,14 @@ export default function TaskCreateScreen({ navigation }: Props) {
   /** 방금 추가한 세부 분량 (SubtaskList가 바로 이름 편집 모드로 연다) */
   const [newStepId, setNewStepId] = useState<string | null>(null);
 
-  const [hours, setHours] = useState('');
-  const [minutes, setMinutes] = useState('');
+  const [hours, setHours] = useState(init?.hours ?? '');
+  const [minutes, setMinutes] = useState(init?.minutes ?? '');
   const [prediction, setPrediction] = useState<Prediction | null>(null);
   const [aiApplied, setAiApplied] = useState(false);
   const [predicting, setPredicting] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
 
-  const [memo, setMemo] = useState('');
+  const [memo, setMemo] = useState(editing0?.memo ?? '');
   const [submitting, setSubmitting] = useState(false);
   // 같은 저장을 다시 보낼 때(네트워크 오류)는 같은 값을, 서버가 거절한 뒤 내용을 고쳐 다시 보낼 때는 새 값을 쓴다
   const creationRequestId = useRef(Crypto.randomUUID());
@@ -170,6 +196,27 @@ export default function TaskCreateScreen({ navigation }: Props) {
   const onCreate = async () => {
     if (!canCreate || submitting || !startDate || !endDate) return;
     setSubmitting(true);
+    if (editing0) {
+      try {
+        await updateTodo(editing0.id, {
+          title: name.trim(),
+          // 메모를 지우면 null 을 보내 서버의 메모를 삭제한다
+          memo: memo.trim() || null,
+          ...schedule(),
+          // 소요 시간을 비우면 필드를 보내지 않아 서버의 예상 시간도 비워진다 (0 전송 금지)
+          ...(durationMin > 0 ? { userEstimatedDurationMinutes: durationMin } : {}),
+        });
+        navigation.goBack();
+      } catch (e) {
+        const msg = e instanceof ApiError && e.status === 409
+          ? '실행 중이거나 완료된 작업은 수정할 수 없어요. 일시정지한 뒤 다시 시도해 주세요.'
+          : getErrorMessage(e);
+        Alert.alert('태스크를 수정하지 못했어요', msg);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     try {
       let choice: { draftId: string; selectedEstimateType: 'USER' | 'AI'; predictionToken?: string } | undefined;
       if (prediction && prediction.kind === (hasSubtasks ? 'batch' : 'single')) {
@@ -367,7 +414,7 @@ export default function TaskCreateScreen({ navigation }: Props) {
         <Pressable style={styles.backBtn} hitSlop={10} onPress={() => navigation.goBack()}>
           <ChevronLeft width={20} height={20} color={COLORS.textBody} />
         </Pressable>
-        <AppText variant="formHeaderTitle" color={COLORS.textMain} style={styles.headerTitle}>태스크 추가</AppText>
+        <AppText variant="formHeaderTitle" color={COLORS.textMain} style={styles.headerTitle}>{isEdit ? '태스크 수정' : '태스크 추가'}</AppText>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -404,6 +451,7 @@ export default function TaskCreateScreen({ navigation }: Props) {
           />
         </Section>
 
+        {!isEdit && (
         <Section title="태스크 나누기">
           <View style={styles.aiCard}>
             <View style={styles.aiRow}>
@@ -437,13 +485,14 @@ export default function TaskCreateScreen({ navigation }: Props) {
             </View>
           )}
         </Section>
+        )}
 
         <Section title="소요 시간">
           <View style={styles.stack4}>
             {!hideDirectInput && (
               <DurationInput hours={hours} minutes={minutes} onChangeHours={setHours} onChangeMinutes={setMinutes} />
             )}
-            {prediction == null ? (
+            {isEdit ? null : prediction == null ? (
               <AiPredictPrompt enabled={(hasSubtasks ? anyTimed : durationMin > 0) && !predicting} predicting={predicting} onPredict={onPredict} />
             ) : (
               <AiPredictResult
@@ -469,7 +518,7 @@ export default function TaskCreateScreen({ navigation }: Props) {
           onPress={onCreate}
           style={[styles.createBtn, { backgroundColor: canCreate ? COLORS.primary : COLORS.fillDisabled, opacity: submitting ? 0.6 : 1 }]}
         >
-          <AppText variant="createBtnText" color={COLORS.textInverse}>추가하기</AppText>
+          <AppText variant="createBtnText" color={COLORS.textInverse}>{isEdit ? '저장하기' : '추가하기'}</AppText>
         </Pressable>
       </View>
 

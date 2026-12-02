@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, ScrollView, Alert, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import AppText from '../components/AppText';
@@ -15,7 +15,7 @@ import { COLORS, SPACING } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
 import { useTodosByDate } from '../hooks/useTodosByDate';
 import { useCurrentTimer } from '../hooks/useCurrentTimer';
-import { chipText, deleteTodo, estimateLine, estimateText, focusText, isStarted, reopenTodo, getErrorMessage, isDueToday, progressText, TodoResponse } from '../api/todoApi';
+import { chipText, deleteTodo, fetchTodoDates, estimateLine, estimateText, focusText, isStarted, reopenTodo, getErrorMessage, isDueToday, progressText, TodoResponse } from '../api/todoApi';
 import { toDateString } from '../utils/date';
 
 const now = new Date();
@@ -34,6 +34,19 @@ export default function ToDoListScreen() {
   const todayStr = toDateString(new Date(TODAY.y, TODAY.m, TODAY.day));
   const { items, setItems, loading, error, reload } = useTodosByDate(dateStr);
   const { timer } = useCurrentTimer();
+
+  // 할 일이 있는 날짜 점 표시: 보고 있는 달(앞뒤 일주일 여유) 범위를 조회. 화면에 돌아올 때마다 다시 불러온다.
+  const [viewMonth, setViewMonth] = useState({ y: selected.y, m: selected.m });
+  const [markedDates, setMarkedDates] = useState<Set<string>>(new Set());
+  useFocusEffect(
+    useCallback(() => {
+      const from = toDateString(new Date(viewMonth.y, viewMonth.m, 1 - 7));
+      const to = toDateString(new Date(viewMonth.y, viewMonth.m + 1, 7));
+      let alive = true;
+      fetchTodoDates(from, to).then((d) => { if (alive) setMarkedDates(d); }).catch(() => { });
+      return () => { alive = false; };
+    }, [viewMonth]),
+  );
   // 진행중 영역: 실행 중인 작업 + 일시정지(또는 완료 취소로 되돌린) 작업
   const startedTasks = items
     .filter((t) => t.status !== 'COMPLETED' && isStarted(t))
@@ -46,6 +59,14 @@ export default function ToDoListScreen() {
   const dayTasks = waiting.filter((t) => !t.overdue);
   const doneTasks = items.filter((t) => t.status === 'COMPLETED');
   const dow = WEEKDAY_KR[new Date(selected.y, selected.m, selected.day).getDay()];
+
+  const onEdit = (t: TodoResponse) => {
+    if (t.status === 'IN_PROGRESS') {
+      Alert.alert('작업을 수정할 수 없어요', '실행 중인 작업은 일시정지한 뒤 수정해 주세요.');
+      return;
+    }
+    navigation.navigate('TaskCreate', { todo: t });
+  };
 
   // 체크를 누르면 완료 취소 → 진행했던 시간은 서버에 남아 있어 남은 시간으로 다시 목록에 올라간다
   const onReopen = async (id: number) => {
@@ -74,7 +95,8 @@ export default function ToDoListScreen() {
       <ScreenHeader
         date={`${selected.m + 1}월 ${selected.day}일 ${dow}요일`}
         title="To Do List"
-        onPressAdd={() => navigation.navigate('TaskCreate')}
+        // 캘린더에서 고른 날짜를 시작 날짜 기본값으로 넘긴다 (과거 날짜는 서버가 거절하므로 오늘 이후만)
+        onPressAdd={() => navigation.navigate('TaskCreate', dateStr >= todayStr ? { startDate: dateStr } : undefined)}
       />
 
       <ScrollView
@@ -89,6 +111,8 @@ export default function ToDoListScreen() {
             onSelectDate={setSelected}
             onGrab={() => setScrollLocked(true)}
             onRelease={() => setScrollLocked(false)}
+            markedDates={markedDates}
+            onViewMonthChange={(y, m) => setViewMonth((p) => (p.y === y && p.m === m ? p : { y, m }))}
           />
         </View>
 
@@ -128,6 +152,7 @@ export default function ToDoListScreen() {
                   title={t.title}
                   estimateText={chipText(t)}
                   onDelete={() => setDeleteTarget(t)}
+                  onEdit={() => onEdit(t)}
                 />
               ))}
             </View>
@@ -147,6 +172,7 @@ export default function ToDoListScreen() {
                 title={t.title}
                 estimateText={chipText(t)}
                 onDelete={() => setDeleteTarget(t)}
+                  onEdit={() => onEdit(t)}
               />
             ))
           ) : (

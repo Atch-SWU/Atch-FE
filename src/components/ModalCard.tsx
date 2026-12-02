@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Modal, View, StyleSheet, Platform } from 'react-native';
+import { Modal, View, KeyboardAvoidingView, StyleSheet, Platform } from 'react-native';
 import { COLORS, MAX_APP_WIDTH } from '../constants/token';
 
 interface ModalCardProps {
@@ -24,13 +24,14 @@ export default function ModalCard({
       animationType="fade"
       onRequestClose={onRequestClose}
     >
-      <View style={styles.overlay}>
+      {/* 입력창이 있는 팝업에서 키보드가 올라와도 카드가 가려지지 않게 한다 */}
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.scrim} />
 
         <View style={[styles.card, { borderRadius: radius }]}>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
