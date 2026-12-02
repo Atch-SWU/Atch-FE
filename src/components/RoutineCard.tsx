@@ -1,22 +1,17 @@
+
 import { useState } from 'react';
-import { View, Switch, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+
 import AppText from './AppText';
 import { COLORS } from '../constants/token';
 
 interface RoutineCardProps {
-    /** 상단 태그 (예: 매일) */
     tag: string;
-    /** 제목 */
     title: string;
-    /** 시작 시각 (예: PM 02:00) */
     start: string;
-    /** 소요 시간 (예: 1H) */
     duration: string;
-    /** 마감 (예: +3H) */
     deadline: string;
-    /** 토글 초기값. 기본은 켜짐 */
     defaultEnabled?: boolean;
-    /** 토글 변경 시 호출. API 호출은 여기서 */
     onToggle?: (enabled: boolean) => void;
 }
 
@@ -44,7 +39,8 @@ export default function RoutineCard({
 }: RoutineCardProps) {
     const [enabled, setEnabled] = useState(defaultEnabled);
 
-    const handleToggle = (next: boolean) => {
+    const handleToggle = () => {
+        const next = !enabled;
         setEnabled(next);
         onToggle?.(next);
     };
@@ -58,7 +54,11 @@ export default function RoutineCard({
                     </AppText>
                 </View>
 
-                <AppText variant="shopTitle" style={styles.title} numberOfLines={1}>
+                <AppText
+                    variant="shopTitle"
+                    style={styles.title}
+                    numberOfLines={1}
+                >
                     {title}
                 </AppText>
 
@@ -69,14 +69,21 @@ export default function RoutineCard({
                 </View>
             </View>
 
-            <Switch
-                value={enabled}
-                onValueChange={handleToggle}
-                trackColor={{ false: '#D9D9D9', true: '#222222' }}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor="#D9D9D9"
-                style={styles.switch}
-            />
+            <Pressable
+                onPress={handleToggle}
+                style={[
+                    styles.toggle,
+                    styles.togglePosition,
+                    enabled ? styles.toggleOn : styles.toggleOff,
+                ]}
+            >
+                <View
+                    style={[
+                        styles.toggleCircle,
+                        enabled ? styles.circleOn : styles.circleOff,
+                    ]}
+                />
+            </Pressable>
         </View>
     );
 }
@@ -98,7 +105,7 @@ const styles = StyleSheet.create({
 
     tag: {
         alignSelf: 'flex-start',
-        backgroundColor: '#FFE9DD',
+        backgroundColor: '#FFEBE5',
         borderRadius: 10,
         paddingHorizontal: 10,
         paddingVertical: 4,
@@ -148,7 +155,41 @@ const styles = StyleSheet.create({
         lineHeight: 18,
     },
 
-    switch: {
-        transform: [{ scaleX: 1.1 }, { scaleY: 1.1 }],
+    /* 설정 페이지와 동일한 토글 */
+    toggle: {
+        width: 48,
+        height: 29,
+        borderRadius: 15,
+        justifyContent: 'center',
+        paddingHorizontal: 3,
+    },
+
+    toggleOn: {
+        backgroundColor: COLORS.black,
+        alignItems: 'flex-end',
+    },
+
+    toggleOff: {
+        backgroundColor: COLORS.gray300,
+        alignItems: 'flex-start',
+    },
+
+    toggleCircle: {
+        width: 23,
+        height: 23,
+        borderRadius: 12,
+        backgroundColor: COLORS.white,
+    },
+
+    circleOn: {
+        marginRight: 0,
+    },
+
+    circleOff: {
+        marginLeft: 0,
+    },
+
+    togglePosition: {
+        marginTop: -40,
     },
 });

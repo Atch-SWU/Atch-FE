@@ -13,7 +13,8 @@
     },
     "ios": {
       "bundleIdentifier": "com.atch.app",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "runtimeVersion": "1.0.0"
     },
     "android": {
       "adaptiveIcon": {
@@ -22,8 +23,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "plugins": [
       "expo-font",
@@ -43,6 +48,9 @@
         "projectId": "caa0c2c4-d6cb-48c7-bd1a-28aaa2bd32b9"
       }
     },
-    "owner": "wloovdz"
+    "owner": "wloovdz",
+    "updates": {
+      "url": "https://u.expo.dev/caa0c2c4-d6cb-48c7-bd1a-28aaa2bd32b9"
+    }
   }
 }

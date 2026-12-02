@@ -1,3 +1,4 @@
+
 import { apiClient } from './apiClient';
 
 /** 반복 추천 전체 설정 (GET /api/v1/settings/recurrence) */
@@ -10,20 +11,50 @@ export interface RecurrenceSettings {
 export const getRecurrenceSettings = () =>
     apiClient.get<RecurrenceSettings | null>('/api/v1/settings/recurrence');
 
-/**
- * 반복 추천 설정 변경 (PATCH /api/v1/settings/recurrence)
- * - 끄면 새 반복 패턴 감지·추천을 멈추고, 다시 켜면 기존 유효 기록을 재평가한다.
- * - 이미 등록된 반복 일정(Rule)의 자동 생성에는 영향을 주지 않는다.
- */
+// 반복 추천 설정 변경
 export const updateRecurrenceSettings = (enabled: boolean) =>
     apiClient.patch<unknown>('/api/v1/settings/recurrence', {
         repeatRecommendationEnabled: enabled,
     });
 
+/** 등록된 반복 일정 */
+export interface RecurrenceRule {
+    id: number;
+    sourcePatternId: number;
+    taskName: string;
+    frequency: string;
+    dayOfWeek: string | null;
+    allDay: boolean;
+    scheduledTime: string | null;
+    memo: string | null;
+    defaultDeadlineOffsetMinutes: number | null;
+    defaultUserEstimatedDurationMinutes: number | null;
+    enabled: boolean;
+    generationNotBefore: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+/** 반복 일정 조회 응답 */
+export interface RecurrenceRuleResponse {
+    items: RecurrenceRule[];
+}
+
 /**
- * 등록된 반복 일정 개수 (GET /api/v1/recurrence-rules)
- * 활성·비활성 규칙을 모두 포함하며 삭제된 규칙은 제외된다.
- * 응답 구조가 스웨거에 정의돼 있지 않아 배열 / totalElements / items·content 형태를 모두 허용한다.
+ * 반복 일정 목록 조회
+ * GET /api/v1/recurrence-rules
+ *
+ * enabled를 전달하지 않으므로 활성·비활성 전체 조회
+ * 삭제된 규칙은 서버에서 제외
+ */
+export const getRecurrenceRules = () =>
+    apiClient.get<RecurrenceRuleResponse>(
+        '/api/v1/recurrence-rules?page=0&size=100',
+    );
+
+/**
+ * 등록된 반복 일정 개수
+ * 활성·비활성 규칙을 모두 포함
  */
 export async function getRecurrenceRuleCount(): Promise<number> {
     const data = await apiClient.get<unknown>(
@@ -42,6 +73,7 @@ export async function getRecurrenceRuleCount(): Promise<number> {
         if (typeof page.totalElements === 'number') {
             return page.totalElements;
         }
+
         if (Array.isArray(page.items)) return page.items.length;
         if (Array.isArray(page.content)) return page.content.length;
     }

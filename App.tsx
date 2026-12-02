@@ -46,7 +46,11 @@ export default function App() {
         <View style={styles.mobileContainer}>
           <NavigationContainer>
             <Stack.Navigator
-              screenOptions={{ headerShown: false }}
+              screenOptions={{
+                headerShown: false,
+                gestureEnabled: false,
+                fullScreenGestureEnabled: false,
+              }}
               initialRouteName={IS_LOGGED_IN ? 'Main' : 'Onboarding'}
             >
               <Stack.Screen
