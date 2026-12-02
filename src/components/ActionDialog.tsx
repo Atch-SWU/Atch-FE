@@ -12,13 +12,14 @@ interface ActionDialogProps {
   /** 오렌지 하이라이트 박스 */
   highlight?: { title: string; sub: string };
   primaryLabel: string;
-  secondaryLabel: string;
+  /** 생략하면 버튼 하나(확인형)만 보여준다 */
+  secondaryLabel?: string;
   /** 하단 작은 안내 문구 */
   hint?: string;
   /** hint 를 눌러 동작해야 할 때 */
   onPressHint?: () => void;
   onPrimary: () => void;
-  onSecondary: () => void;
+  onSecondary?: () => void;
   onRequestClose?: () => void;
 }
 
@@ -42,9 +43,11 @@ export default function ActionDialog({
         <Pressable style={[styles.btn, styles.primary]} onPress={onPrimary}>
           <AppText variant="popupBtn" color={COLORS.textInverse}>{primaryLabel}</AppText>
         </Pressable>
-        <Pressable style={[styles.btn, styles.secondary]} onPress={onSecondary}>
-          <AppText variant="popupBtnSemi" color={COLORS.textWeak}>{secondaryLabel}</AppText>
-        </Pressable>
+        {secondaryLabel ? (
+          <Pressable style={[styles.btn, styles.secondary]} onPress={onSecondary}>
+            <AppText variant="popupBtnSemi" color={COLORS.textWeak}>{secondaryLabel}</AppText>
+          </Pressable>
+        ) : null}
         {hint ? (
           <Pressable disabled={!onPressHint} onPress={onPressHint} hitSlop={8}>
             <AppText variant="dialogHint" color={COLORS.textPlaceholder} style={[styles.center, styles.hint]}>{hint}</AppText>

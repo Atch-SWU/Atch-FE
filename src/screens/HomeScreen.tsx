@@ -112,6 +112,12 @@ export default function HomeScreen() {
   const [target, setTarget] = useState<HomeTask | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 이미 전환 요청이 들어간 상태에서 다른 작업을 누르면 남은 분을 안내한다
+  // 닫힐 때 페이드아웃 동안 제목이 바뀌지 않도록 보임 여부와 분을 따로 둔다
+  const [waitNoticeVisible, setWaitNoticeVisible] = useState(false);
+  const [waitNoticeMin, setWaitNoticeMin] = useState(1);
+  const timerLoadedAt = useRef(Date.now());
+  useEffect(() => { timerLoadedAt.current = Date.now(); }, [timer]);
   useEffect(() => () => { if (waitTimer.current) clearTimeout(waitTimer.current); }, []);
 
   const focusId = timer && timer.state !== 'IDLE' ? timer.focusTodoId : null;
@@ -160,6 +166,7 @@ export default function HomeScreen() {
         startTimerFor(t);
       } else {
         scheduleReady(res.switchId, res.readyAt, res.timer.serverTime);
+        reloadTimer();
       }
     } catch (e) {
       Alert.alert('작업을 전환하지 못했어요', getErrorMessage(e));
@@ -167,6 +174,20 @@ export default function HomeScreen() {
   };
 
   const onPlayOther = (t: HomeTask) => {
+    const ps = timer?.state === 'SWITCH_WAITING' ? timer.pendingSwitch : null;
+    if (timer && ps) {
+      // 서버 시각 + 화면에 불러온 뒤 지난 시간 = 현재 서버 시각 (기기 시계 오차 방지)
+      const nowServer = Date.parse(timer.serverTime) + (Date.now() - timerLoadedAt.current);
+      const remainMs = Date.parse(ps.readyAt) - nowServer;
+      if (remainMs > 0) {
+        setWaitNoticeMin(Math.max(1, Math.ceil(remainMs / 60000)));
+        setWaitNoticeVisible(true);
+        return;
+      }
+      setTarget(tasks.find((x) => x.id === String(ps.targetTodoId)) ?? t);
+      setStage('ready');
+      return;
+    }
     if (focusId == null || focusId === Number(t.id)) { startTimerFor(t); return; }
     setTarget(t);
     if (settings.taskSwitchRestrictionEnabled) setStage('confirm');
@@ -191,7 +212,7 @@ export default function HomeScreen() {
     if (target) doRequestSwitch(target);
   };
 
-  // 팝업 2) 계속 진행하기: 대기 중인 전환 취소
+  // 팝업 2) 다른 작업 진행하기: 대기 중인 전환을 취소하고 팝업을 닫는다 (원하는 작업을 홈에서 직접 고른다)
   const keepCurrent = async () => {
     closeSwitch();
     if (!pendingId) return;
@@ -231,7 +252,7 @@ export default function HomeScreen() {
             </View>
           ) : null
         }
-        onPressAdd={() => navigation.navigate('TaskCreate')}
+        onPressAdd={() => navigation.navigate('TaskCreate', { startDate: toDateString(new Date()) })}
       />
 
       <ScrollView
@@ -277,6 +298,10 @@ export default function HomeScreen() {
                   parent={t.parent}
                   estimateText={t.chipText}
                   onPressPlay={() => onPlayOther(t)}
+                  onEdit={() => {
+                    const todo = items.find((x) => String(x.id) === t.id);
+                    if (todo) navigation.navigate('TaskCreate', { todo });
+                  }}
                 />
               ))}
             </View>
@@ -309,6 +334,14 @@ export default function HomeScreen() {
       </ScrollView>
 
       <ActionDialog
+        visible={waitNoticeVisible}
+        title={`${waitNoticeMin}분뒤 다른 작업으로 전환돼요!`}
+        body="지금은 작업을 실행할 수 없어요."
+        primaryLabel="확인"
+        onPrimary={() => setWaitNoticeVisible(false)}
+        onRequestClose={() => setWaitNoticeVisible(false)}
+      />
+      <ActionDialog
         visible={stage === 'confirm'}
         title="다른 작업으로 바꾸시겠어요?"
         body={`‘${focusTitle}’를 아직 마무리 하지 않았어요.\n전환 대기 시간이 끝나면 바꿀 수 있어요.`}
@@ -323,7 +356,7 @@ export default function HomeScreen() {
         visible={stage === 'ready'}
         title="이제 전환할 수 있어요"
         body={`‘${focusTitle}’를 아직 마무리 하지 않았어요.\n‘${target?.title ?? ''}’로 바꿔서 시작할까요?`}
-        primaryLabel="계속 진행하기"
+        primaryLabel="다른 작업 진행하기"
         secondaryLabel={`${target ? withRo(target.title) : ''} 전환`}
         hint="대기 시간은 설정에서 바뀔 수 있어요."
         onPrimary={keepCurrent}

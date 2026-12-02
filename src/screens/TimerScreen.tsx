@@ -10,10 +10,12 @@ import SpeechBubble from '../components/SpeechBubble';
 import TimerProgressCard from '../components/TimerProgressCard';
 import PauseDialog from '../components/PauseDialog';
 import ExtendDialog from '../components/ExtendDialog';
+import ActionDialog from '../components/ActionDialog';
 import TaskInfoDialog from '../components/TaskInfoDialog';
 import { COLORS, SPACING } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
 import { completeTodo, getErrorMessage } from '../api/todoApi';
+import { ApiError } from '../api/apiClient';
 import {
   fetchLatestSessionId, getCompletionSummary, getCurrentTimer, pauseTimer, resumeTimer, startTimer, TimerState,
 } from '../api/timerApi';
@@ -59,6 +61,10 @@ export default function TimerScreen({ navigation, route }: Props) {
   const [infoVisible, setInfoVisible] = useState(false);
   const [startedAt, setStartedAt] = useState<Date | null>(null);
   const [busy, setBusy] = useState(false);
+  // 다른 작업으로 전환 대기 중이라 이 작업을 실행할 수 없을 때 (서버 409)
+  // (닫힐 때 페이드아웃 동안 제목이 바뀌지 않도록 보임 여부와 분을 따로 둔다)
+  const [switchWaitVisible, setSwitchWaitVisible] = useState(false);
+  const [switchWaitMinutes, setSwitchWaitMinutes] = useState(1);
   // 서버 기준 세션 정보 (일시정지는 실행 중 sessionId, 시작/재개는 latestSessionId 를 사용)
   const sessionRef = useRef<number | null>(null);
   const latestRef = useRef<number | null>(null);
@@ -206,6 +212,17 @@ export default function TimerScreen({ navigation, route }: Props) {
             : await startTimer(task.id, await fetchLatestSessionId(task.id));
         applyServer(res, 'run');
       } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          // 전환 대기 중이면 일반 오류 대신 전용 안내 팝업을 띄운다
+          const current = await getCurrentTimer().catch(() => null);
+          if (current?.state === 'SWITCH_WAITING') {
+            const sw = current.pendingSwitch;
+            const diff = sw ? Date.parse(sw.readyAt) - Date.parse(current.serverTime) : 0;
+            setSwitchWaitMinutes(Math.max(1, Math.ceil(diff / 60000)));
+            setSwitchWaitVisible(true);
+            return;
+          }
+        }
         Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));
         return;
       } finally {
@@ -282,6 +299,14 @@ export default function TimerScreen({ navigation, route }: Props) {
         )}
       </View>
 
+      <ActionDialog
+        visible={switchWaitVisible}
+        title={`${switchWaitMinutes}분뒤 다른 작업으로 전환돼요!`}
+        body="지금은 작업을 실행할 수 없어요."
+        primaryLabel="확인"
+        onPrimary={() => setSwitchWaitVisible(false)}
+        onRequestClose={() => setSwitchWaitVisible(false)}
+      />
       <PauseDialog visible={pauseVisible} onCancel={() => setPauseVisible(false)} onConfirm={onPauseConfirm} />
       <ExtendDialog
         visible={extendVisible}

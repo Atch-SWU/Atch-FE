@@ -11,12 +11,14 @@ interface TaskListItemProps {
   onPress?: () => void;
   /** 왼쪽 스와이프 → 휴지통 탭 시 */
   onDelete?: () => void;
+  /** 왼쪽 스와이프 → 연필 탭 시 */
+  onEdit?: () => void;
 }
 
 /** 투두리스트 '오늘 할 일' 항목 (피그마 6:7860 · 스와이프 삭제 6:7920) */
-export default function TaskListItem({ title, parent, estimateText, onPress, onDelete }: TaskListItemProps) {
+export default function TaskListItem({ title, parent, estimateText, onPress, onDelete, onEdit }: TaskListItemProps) {
   return (
-    <SwipeDeleteRow onDelete={onDelete}>
+    <SwipeDeleteRow onDelete={onDelete} onEdit={onEdit}>
       <Pressable style={styles.row} onPress={onPress}>
         <View style={styles.texts}>
           {parent ? <AppText variant="todoParent" color={COLORS.textWeak}>{parent}</AppText> : null}
