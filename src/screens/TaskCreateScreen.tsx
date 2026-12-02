@@ -198,7 +198,8 @@ export default function TaskCreateScreen({ navigation }: Props) {
           title: name.trim(),
           memo: memo.trim() || null,
           ...schedule(),
-          userEstimatedDurationMinutes: durationMin,
+          // 소요 시간을 비워 두면 필드를 보내지 않는다 (0을 보내면 서버가 400으로 거절할 수 있음)
+          ...(durationMin > 0 ? { userEstimatedDurationMinutes: durationMin } : {}),
           creationRequestId: creationRequestId.current,
           estimateChoice: choice,
         });

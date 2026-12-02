@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import AppText from './AppText';
 import ToggleSwitch from './ToggleSwitch';
 import Calendar from './Calendar';
+import TimePicker from './TimePicker'; // 네이티브: TimePicker.tsx / 웹: TimePicker.web.tsx 가 자동 선택됨
 import CalendarIcon from '../assets/icon/calendar.svg';
 import ClockOutline from '../assets/icon/clock-outline.svg';
 import { COLORS } from '../constants/token';
@@ -55,22 +55,6 @@ const defaultTime = (hour: number) => {
   d.setHours(hour, 0, 0, 0);
   return d;
 };
-
-/** iOS 네이티브 시간 피커 (실시간 반영, 확인 버튼 없음 — 필을 다시 누르면 닫힘) */
-function TimePicker({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
-  return (
-    <View style={styles.timeWrap}>
-      <DateTimePicker
-        value={value}
-        mode="time"
-        display="spinner"
-        minuteInterval={5}
-        textColor={COLORS.textMain}
-        onChange={(_e: unknown, d?: Date) => { if (d) onChange(d); }}
-      />
-    </View>
-  );
-}
 
 /** 기간 설정 (피그마 6:4316 / 6:5083 / 6:5219): 행 3개 각 55h r12, 간격 4, 피커는 해당 카드 안에서 확장 */
 export default function PeriodCard(props: PeriodCardProps) {
@@ -150,5 +134,4 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', gap: 6 },
   pill: { height: 36, borderRadius: 12, backgroundColor: COLORS.formPillBg, alignItems: 'center', justifyContent: 'center' },
   pillActive: { backgroundColor: COLORS.fillSoft },
-  timeWrap: { paddingVertical: 4 },
 });
