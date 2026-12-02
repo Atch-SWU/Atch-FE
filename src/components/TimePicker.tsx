@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
     View,
@@ -196,14 +195,13 @@ function Wheel({
                         onPress={() => scrollToIndex(i, true)}
                     >
                         <AppText
-                            variant="formPillText"
-                            color={color}
-                            style={[
-                                styles.itemText,
+                            variant={
                                 dist === 0
-                                    ? styles.activeText
-                                    : styles.inactiveText,
-                            ]}
+                                    ? 'wheelSelected'
+                                    : 'wheelIdle'
+                            }
+                            color={color}
+                            style={styles.itemText}
                         >
                             {options[i % n].label}
                         </AppText>
@@ -293,11 +291,5 @@ const styles = StyleSheet.create({
     itemText: {
         fontSize: 20,
         lineHeight: ITEM_H,
-    },
-    activeText: {
-        fontWeight: '600',
-    },
-    inactiveText: {
-        fontWeight: '500',
     },
 });
