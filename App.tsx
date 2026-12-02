@@ -24,6 +24,7 @@ import MyInfoScreen from './src/screens/MyInfoScreen';
 import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 import AppSettingsScreen from './src/screens/AppSettingsScreen';
 import PushSettingsScreen from './src/screens/PushSettingsScreen';
+import RecurrenceManageScreen from './src/screens/RecurrenceManageScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -160,6 +161,11 @@ export default function App() {
                 options={{
                   animation: 'slide_from_bottom',
                 }}
+              />
+
+              <Stack.Screen
+                name="RecurrenceManage"
+                component={RecurrenceManageScreen}
               />
 
               <Stack.Screen

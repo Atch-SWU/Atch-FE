@@ -30,11 +30,13 @@ export default function HomeStatTiles({ weekDoneCount, completionRate, grade, re
       </Pressable>
       <View style={styles.tile}>
         <View>
-          <AppText variant="homeStatValue" color={COLORS.textStrong}>{grade ?? '-'}</AppText>
+          <AppText variant="homeStatValue" color={COLORS.textStrong}>{grade ?? '-'}등급</AppText>
           <AppText variant="progressMeta" color={COLORS.textWeak} style={styles.sub}>아이템 보상까지</AppText>
         </View>
         <View style={styles.right}>
-          <AppText variant="homeStatBig" color={COLORS.textStrong}>{rewardPercent == null ? '-' : `${rewardPercent}%`}</AppText>
+          <AppText variant="homeStatBig" color={COLORS.textStrong}>
+            {rewardPercent == null ? '-' : `${rewardPercent}%`}
+          </AppText>
         </View>
       </View>
     </View>

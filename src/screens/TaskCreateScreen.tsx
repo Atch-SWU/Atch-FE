@@ -14,7 +14,6 @@ import DurationInput from '../components/DurationInput';
 import { AiPredictPrompt, AiPredictResult } from '../components/AiPredictCard';
 import DurationStepperDialog from '../components/DurationStepperDialog';
 import TaskDetailDialog from '../components/TaskDetailDialog';
-import RenameDialog from '../components/RenameDialog';
 import AiLoadingDialog from '../components/AiLoadingDialog';
 import ChevronLeft from '../assets/icon/chevron-left.svg';
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/token';
@@ -75,7 +74,8 @@ export default function TaskCreateScreen({ navigation }: Props) {
   const [aiPrompt, setAiPrompt] = useState('');
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
+  /** 방금 추가한 세부 분량 (SubtaskList가 바로 이름 편집 모드로 연다) */
+  const [newStepId, setNewStepId] = useState<string | null>(null);
 
   const [hours, setHours] = useState('');
   const [minutes, setMinutes] = useState('');
@@ -112,10 +112,12 @@ export default function TaskCreateScreen({ navigation }: Props) {
   const periodValid =
     periodFilled && (startOfDay(endDate!) > startOfDay(startDate!) || (sameDay && (noTimes || endSec > startSec)));
   const hasSubtasks = aiSplit && subtasks.length > 0;
-  // 예상 작업 소요 시간은 항상 필수. 세부 분량별 시간은 선택(입력한 분량만 예상 시간이 저장된다)
-  // 단, 세부 분량의 시간으로 AI 예측을 이미 받았다면 직접 입력한 총 소요 시간이 비어 있어도 저장할 수 있다
-  const estimated = durationMin > 0 || (hasSubtasks && prediction?.kind === 'batch');
-  const canCreate = name.trim().length > 0 && periodValid && estimated;
+  /** 세부 분량을 모두 시간 입력해 '총 00분 · 0단계' 카드가 보이는 상태 */
+  const showTotal = hasSubtasks && allTimed;
+  /** 세부 분량 중 하나라도 시간을 입력했으면 소요 시간의 직접 입력창은 숨긴다 */
+  const hideDirectInput = hasSubtasks && anyTimed;
+  //예상 작업 소요 시간은 선택 사항으로 수정
+  const canCreate = name.trim().length > 0 && periodValid;
 
   /** 서버에 보낼 일정 (서울 기준). 기간이 유효할 때만 호출 */
   const schedule = (): Schedule => {
@@ -214,6 +216,7 @@ export default function TaskCreateScreen({ navigation }: Props) {
   const onToggleAi = async (v: boolean) => {
     setPrediction(null);
     setAiApplied(false);
+    setNewStepId(null);
     // 끌 때는 나눠 둔 분량을 지우지 않고 숨기기만 한다 (서버는 한 작업당 한 번만 나눠 주므로)
     if (!v) { setAiSplit(false); return; }
     if (!name.trim() || !periodValid) {
@@ -315,9 +318,9 @@ export default function TaskCreateScreen({ navigation }: Props) {
     if (prediction?.kind === 'batch') resetPrediction();
   };
 
-  const renameStep = (label: string) => {
-    setSubtasks((prev) => prev.map((s) => (s.id === renamingId ? { ...s, label } : s)));
-    setRenamingId(null);
+  /** 세부 분량 이름 수정 (SubtaskList 인라인 편집에서 호출) */
+  const renameStep = (id: string, label: string) => {
+    setSubtasks((prev) => prev.map((s) => (s.id === id ? { ...s, label } : s)));
     resetPrediction();
   };
   const deleteStep = (id: string) => {
@@ -328,14 +331,14 @@ export default function TaskCreateScreen({ navigation }: Props) {
     if (rest.length === 0) setAiSplit(false);
   };
 
-  /** 세부 분량 직접 추가: 서버에서 자식 초안을 받아 목록 끝에 넣고 이름 입력창을 연다 */
+  /** 세부 분량 직접 추가: 서버에서 자식 초안을 받아 목록 끝에 넣고 바로 이름 편집 모드로 연다 */
   const addStep = async () => {
     if (!decomp.current || addingStep || subtasks.length >= MAX_STEPS) return;
     setAddingStep(true);
     try {
       const d = await createDraft(decomp.current.id);
       setSubtasks((prev) => [...prev, { id: d.draftId, label: '새 세부 분량', minutes: null }]);
-      setRenamingId(d.draftId);
+      setNewStepId(d.draftId);
       resetPrediction();
     } catch (e) {
       Alert.alert('세부 분량을 추가하지 못했어요', getErrorMessage(e));
@@ -345,7 +348,6 @@ export default function TaskCreateScreen({ navigation }: Props) {
   };
 
   const editing = subtasks.find((s) => s.id === editingId);
-  const renaming = subtasks.find((s) => s.id === renamingId);
   const saveStep = (m: number) => {
     setSubtasks((prev) => prev.map((s) => (s.id === editingId ? { ...s, minutes: m } : s)));
     setEditingId(null);
@@ -381,11 +383,11 @@ export default function TaskCreateScreen({ navigation }: Props) {
 
         <Section
           title="기간 설정"
-          right={
-            <Pressable style={styles.resetBtn} onPress={resetPeriod} hitSlop={8}>
-              <AppText variant="formResetText" color={COLORS.textBody}>초기화</AppText>
-            </Pressable>
-          }
+          // right={
+          //   <Pressable style={styles.resetBtn} onPress={resetPeriod} hitSlop={8}>
+          //     <AppText variant="formResetText" color={COLORS.textBody}>초기화</AppText>
+          //   </Pressable>
+          // }
         >
           <PeriodCard
             allDay={allDay}
@@ -401,16 +403,16 @@ export default function TaskCreateScreen({ navigation }: Props) {
           />
         </Section>
 
-        <Section title="세부 분량 나누기">
+        <Section title="태스크 나누기">
           <View style={styles.aiCard}>
             <View style={styles.aiRow}>
-              <AppText variant="formRowText" color={COLORS.textStrong}>AI 세부 분량 나누기</AppText>
+              <AppText variant="formRowText" color={COLORS.textStrong}>AI로 나누기</AppText>
               <ToggleSwitch variant="form" value={aiSplit} onValueChange={onToggleAi} />
             </View>
             <TextInput
               value={aiPrompt}
               onChangeText={(v) => setAiPrompt(v.replace(/[\r\n]+/g, ' '))}
-              placeholder="작업 내용을 입력해주세요"
+              placeholder="AI가 작업을 나눌 때 참고할 내용을 적어주세요"
               placeholderTextColor={COLORS.textPlaceholder}
               multiline
               submitBehavior="blurAndSubmit"
@@ -424,20 +426,24 @@ export default function TaskCreateScreen({ navigation }: Props) {
               <SubtaskList
                 items={subtasks}
                 onPressChip={setEditingId}
-                onPressLabel={setRenamingId}
+                onEditLabel={renameStep}
+                onDelete={deleteStep}
                 onAdd={subtasks.length < MAX_STEPS ? addStep : undefined}
                 adding={addingStep}
+                autoEditId={newStepId}
               />
-              {allTimed && <TotalSummaryCard totalMinutes={subtaskTotal} stepCount={subtasks.length} />}
+              {showTotal && <TotalSummaryCard totalMinutes={subtaskTotal} stepCount={subtasks.length} />}
             </View>
           )}
         </Section>
 
         <Section title="소요 시간">
           <View style={styles.stack4}>
-            <DurationInput hours={hours} minutes={minutes} onChangeHours={setHours} onChangeMinutes={setMinutes} />
+            {!hideDirectInput && (
+              <DurationInput hours={hours} minutes={minutes} onChangeHours={setHours} onChangeMinutes={setMinutes} />
+            )}
             {prediction == null ? (
-              <AiPredictPrompt enabled={(hasSubtasks ? anyTimed : durationMin > 0) && !predicting} onPredict={onPredict} />
+              <AiPredictPrompt enabled={(hasSubtasks ? anyTimed : durationMin > 0) && !predicting} predicting={predicting} onPredict={onPredict} />
             ) : (
               <AiPredictResult
                 predictedMinutes={prediction.minutes}
@@ -472,13 +478,6 @@ export default function TaskCreateScreen({ navigation }: Props) {
         initialMinutes={editing?.minutes ?? DEFAULT_STEP_MIN}
         onCancel={() => setEditingId(null)}
         onSave={saveStep}
-      />
-      <RenameDialog
-        visible={renamingId != null}
-        initialText={renaming?.label ?? ''}
-        onCancel={() => setRenamingId(null)}
-        onSave={renameStep}
-        onDelete={() => { if (renamingId) deleteStep(renamingId); setRenamingId(null); }}
       />
       <TaskDetailDialog
         visible={detailOpen}

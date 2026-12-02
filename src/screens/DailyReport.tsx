@@ -25,6 +25,7 @@ import {
     getTimeComparisons,
     getFocusPatterns,
     type DailyReportResponse,
+    type DailyFocusTodo,
     type DailyTodoHistoryResponse,
     type TimeComparisonResponse,
     type FocusPatternsResponse,
@@ -99,7 +100,9 @@ function buildHourBars(
     for (let start = 0; start < 24; start += 2) {
         bars.push({
             day: String(start),
-            minutes: (hourly[start] + hourly[start + 1]) / 60,
+            minutes: Math.floor(
+                (hourly[start] + hourly[start + 1]) / 60
+            ),
         });
     }
 
@@ -123,25 +126,39 @@ function getPeakHour(hourly: number[]): number | null {
 
 // 완료한 작업(소요 시간 비교)과 미완료 작업(배정 이력)을 세션 목록으로 변환
 function buildSessions(
+    report: DailyReportResponse | null,
     comparisons: TimeComparisonResponse | null,
     history: DailyTodoHistoryResponse | null,
 ): FocusSessionData[] {
     const sessions: FocusSessionData[] = [];
     const completedIds = new Set<number>();
 
+    // 할 일별 일시정지 횟수
+    const pauseCountByTodoId = new Map<number, number>();
+
+    (report?.focusDetails?.todos ?? []).forEach((todo: DailyFocusTodo) => {
+        pauseCountByTodoId.set(
+            todo.todoId,
+            todo.pauseCount ?? 0,
+        );
+    });
+
+    // 완료한 작업
     (comparisons?.items ?? []).forEach((item) => {
         completedIds.add(item.todoId);
 
         sessions.push({
             time: formatSeoulTime(item.completedAt) ?? '--:--',
             title: item.title,
-            durationMinutes: Math.round(
-                item.actualDurationSeconds / 60,
-            ),
+            durationMinutes: Number.isFinite(item.actualDurationSeconds)
+                ? Math.round(item.actualDurationSeconds / 60)
+                : null,
             completed: true,
+            interruptions: pauseCountByTodoId.get(item.todoId) ?? 0,
         });
     });
 
+    // 미완료 작업
     (history?.items ?? []).forEach((item) => {
         if (
             item.statusAtDayEnd === 'COMPLETED' ||
@@ -155,6 +172,7 @@ function buildSessions(
             title: item.currentTitle,
             durationMinutes: null,
             completed: false,
+            interruptions: pauseCountByTodoId.get(item.todoId) ?? 0,
         });
     });
 
@@ -282,7 +300,7 @@ export default function DailyReport() {
 
     const focusSeconds = report
         ? report.closedFocusDurationSeconds +
-          report.liveFocusDurationSeconds
+        report.liveFocusDurationSeconds
         : 0;
 
     const hourly = getHourlySeconds(data?.patterns ?? null);
@@ -290,6 +308,7 @@ export default function DailyReport() {
     const peakHour = getPeakHour(hourly);
 
     const sessions = buildSessions(
+        data?.report ?? null,
         data?.comparisons ?? null,
         data?.history ?? null,
     );
@@ -299,13 +318,13 @@ export default function DailyReport() {
     const avgFocusTime =
         comparisonItems.length > 0
             ? `${Math.round(
-                  comparisonItems.reduce(
-                      (sum, item) => sum + item.actualDurationSeconds,
-                      0,
-                  ) /
-                      comparisonItems.length /
-                      60,
-              )}M`
+                comparisonItems.reduce(
+                    (sum, item) => sum + item.actualDurationSeconds,
+                    0,
+                ) /
+                comparisonItems.length /
+                60,
+            )}M`
             : '0M';
 
     // 완료율(0~1)이 null(배정 없음·미확정)이면 0%로 취급

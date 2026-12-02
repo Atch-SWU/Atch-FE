@@ -6,15 +6,18 @@ import { formatMinutes } from '../utils/duration';
 interface AiPredictPromptProps {
   enabled: boolean;
   onPredict: () => void;
+  predicting?: boolean;
 }
 
-/** AI로 시간 예측하기 (피그마 6:4625 / 6:4731): 79h r12, 우측 '예측' 버튼 58x29 */
-export function AiPredictPrompt({ enabled, onPredict }: AiPredictPromptProps) {
+export function AiPredictPrompt({ enabled, onPredict, predicting }: AiPredictPromptProps) {
+  const showHint = !enabled && !predicting;
   return (
     <View style={styles.prompt}>
       <View>
         <AppText variant="aiCardTitle" color={COLORS.textMain}>AI로 시간 예측하기</AppText>
-        <AppText variant="aiCardSub" color={COLORS.textSub} style={styles.gap}>예측 소요시간을 먼저 입력해주세요</AppText>
+        {showHint && (
+          <AppText variant="aiCardSub" color={COLORS.textSub} style={styles.gap}>예측 소요시간을 먼저 입력해주세요</AppText>
+        )}
       </View>
       <Pressable
         disabled={!enabled}

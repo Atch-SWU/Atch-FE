@@ -23,7 +23,20 @@ export interface DailyReportResponse {
     liveFocusDurationSeconds: number;
     pauseCount: number;
     resumeCount: number;
+    focusDetails?: {
+        todos: DailyFocusTodo[];
+    };
     asOf: string;
+}
+
+// 할 일별 집중 상세 항목
+export interface DailyFocusTodo {
+    todoId: number;
+    currentTitle: string;
+    firstActivityAt: string | null;
+    closedFocusDurationSeconds: number;
+    liveFocusDurationSeconds: number;
+    pauseCount: number;
 }
 
 // 주간 리포트 API 응답 타입
