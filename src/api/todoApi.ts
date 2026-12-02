@@ -48,7 +48,8 @@ export interface TodoInput {
   dueDate: string;
   dueTime: string | null;
   allDay: boolean;
-  userEstimatedDurationMinutes: number;
+  /** 예상 소요 시간(분). 입력하지 않았으면 필드를 보내지 않는다 (0 전송 금지) */
+  userEstimatedDurationMinutes?: number;
   /** 저장 중복 방지용 UUID. 같은 저장을 재전송할 때는 같은 값을 유지 */
   creationRequestId?: string;
   /** AI 시간 예측을 연결해 저장할 때 (draftId 는 AI 초안, AI 선택 시 predictionToken 필수) */
