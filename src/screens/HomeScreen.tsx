@@ -23,6 +23,7 @@ import {
   cancelSwitch, confirmSwitch, getTimerSettings, pauseTimer, requestSwitch, TimerSettings,
 } from '../api/timerApi';
 import { getWeeklyReport, WeeklyReport } from '../api/reportApi';
+import { getRewardProgress, RewardProgressResponse } from '../api/rewardApi';
 
 /** 홈 카드 한 장에 필요한 작업 정보 */
 interface HomeTask {
@@ -72,11 +73,23 @@ export default function HomeScreen() {
   const { timer, reload: reloadTimer } = useCurrentTimer();
   const [settings, setSettings] = useState<TimerSettings>(DEFAULT_SETTINGS);
   const [weekly, setWeekly] = useState<WeeklyReport | null>(null);
+  const [rewardProgress, setRewardProgress] = useState<RewardProgressResponse | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       getTimerSettings().then(setSettings).catch(() => { });
-      getWeeklyReport().then(setWeekly).catch(() => setWeekly(null));
+
+      getWeeklyReport()
+        .then(setWeekly)
+        .catch(() => setWeekly(null));
+
+      // 오늘의 보상 진행도 조회
+      getRewardProgress()
+        .then(setRewardProgress)
+        .catch((error) => {
+          console.error('보상 진행도 조회 실패:', error);
+          setRewardProgress(null);
+        });
     }, []),
   );
 
@@ -281,10 +294,15 @@ export default function HomeScreen() {
         <View style={styles.stats}>
           <HomeStatTiles
             weekDoneCount={weekly?.completedTodoCount ?? null}
-            completionRate={weekly?.completionRate == null ? null : Math.round(weekly.completionRate * 100)}
-            // 등급·아이템 보상 진행률은 서버 API가 아직 없어 '-'로 표시
-            grade={null}
-            rewardPercent={null}
+            completionRate={
+              weekly?.completionRate == null
+                ? null
+                : Math.round(weekly.completionRate * 100)
+            }
+            grade={rewardProgress?.nextReward?.grade ?? null}
+            rewardPercent={
+              rewardProgress?.nextReward?.remainingPercentagePoints ?? null
+            }
             onPressWeekDone={() => navigation.navigate('CompletedTasks')}
           />
         </View>

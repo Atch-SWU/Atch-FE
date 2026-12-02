@@ -59,6 +59,7 @@ export default function SettingsScreen({ navigation }: Props) {
 
     // 등록된 반복 일정 개수 (반복 일정 관리 박스에 표시)
     const [recurrenceRuleCount, setRecurrenceRuleCount] = useState(0);
+    
 
     // 화면에 들어올 때마다 서버의 반복 추천 설정과 등록된 반복 일정 개수를 조회
     useFocusEffect(
@@ -464,7 +465,9 @@ export default function SettingsScreen({ navigation }: Props) {
 
                 {/* 반복 일정 관리 (반복 일정 추천이 켜져 있을 때만 표시) */}
                 {recurrenceEnabled && (
-                    <Pressable style={styles.toggleCardSecond}>
+                    <Pressable style={styles.toggleCardSecond}
+                        onPress={() => navigation.navigate('RecurrenceManage')}>
+
                         <AppText
                             variant="settingsRowLabel"
                             color={COLORS.black}

@@ -32,6 +32,9 @@ export interface DailyReportResponse {
     liveFocusDurationSeconds: number;
     pauseCount: number;
     resumeCount: number;
+    focusDetails?: {
+        todos: DailyFocusTodo[];
+    };
     asOf: string;
 
     // 시간대별 집중 데이터 (0~22시, 2시간 단위)
@@ -52,6 +55,16 @@ export interface AIPrediction {
 
     // 평균 부호 오차 (초)
     meanSignedErrorSeconds: number | null;
+}
+
+// 할 일별 집중 상세 항목
+export interface DailyFocusTodo {
+    todoId: number;
+    currentTitle: string;
+    firstActivityAt: string | null;
+    closedFocusDurationSeconds: number;
+    liveFocusDurationSeconds: number;
+    pauseCount: number;
 }
 
 // 주간 리포트 API 응답 타입

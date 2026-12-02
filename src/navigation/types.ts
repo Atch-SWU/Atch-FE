@@ -24,6 +24,7 @@ export type RootStackParamList = {
   PushSettings: undefined;
   TaskCreate: undefined;
   CompletedTasks: undefined;
+  RecurrenceManage: undefined,
   Timer: { task: TaskParam; /** 이 작업 다음에 보여줄 작업 */ nextTask?: TaskParam | null };
   SessionComplete: {
     taskTitle: string;
