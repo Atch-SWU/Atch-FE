@@ -17,7 +17,7 @@ import { RootStackParamList } from '../navigation/types';
 import { completeTodo, getErrorMessage } from '../api/todoApi';
 import { ApiError } from '../api/apiClient';
 import {
-  fetchLatestSessionId, getCompletionSummary, getCurrentTimer, pauseTimer, resumeTimer, startTimer, TimerState,
+  cancelSwitch, fetchLatestSessionId, getCompletionSummary, getCurrentTimer, pauseTimer, resumeTimer, startTimer, TimerState,
 } from '../api/timerApi';
 import { formatMinutes } from '../utils/duration';
 import { formatClock, formatKoreanDate, formatKoreanTime } from '../utils/date';
@@ -205,26 +205,41 @@ export default function TimerScreen({ navigation, route }: Props) {
     const wasOvertime = pausedFrom === 'overtime';
     if (task.id != null) {
       setBusy(true);
+      const request = async () =>
+        serverPausedRef.current && latestRef.current != null
+          ? resumeTimer(task.id as number, latestRef.current)
+          : startTimer(task.id as number, await fetchLatestSessionId(task.id as number));
       try {
-        const res =
-          serverPausedRef.current && latestRef.current != null
-            ? await resumeTimer(task.id, latestRef.current)
-            : await startTimer(task.id, await fetchLatestSessionId(task.id));
-        applyServer(res, 'run');
+        applyServer(await request(), 'run');
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          // 전환 대기 중이면 일반 오류 대신 전용 안내 팝업을 띄운다
           const current = await getCurrentTimer().catch(() => null);
           if (current?.state === 'SWITCH_WAITING') {
             const sw = current.pendingSwitch;
-            const diff = sw ? Date.parse(sw.readyAt) - Date.parse(current.serverTime) : 0;
-            setSwitchWaitMinutes(Math.max(1, Math.ceil(diff / 60000)));
-            setSwitchWaitVisible(true);
+            if (sw && current.focusTodoId === task.id) {
+              // 전환하려고 멈춰 둔 작업을 대기 시간(유예) 안에 다시 시작 → 전환 요청을 취소하고 이어서 재개
+              try {
+                await cancelSwitch(sw.switchId);
+                applyServer(await request(), 'run');
+              } catch (e2) {
+                Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e2));
+                return;
+              }
+            } else {
+              // 다른 작업이 전환 대기 중이면 일반 오류 대신 전용 안내 팝업을 띄운다
+              const diff = sw ? Date.parse(sw.readyAt) - Date.parse(current.serverTime) : 0;
+              setSwitchWaitMinutes(Math.max(1, Math.ceil(diff / 60000)));
+              setSwitchWaitVisible(true);
+              return;
+            }
+          } else {
+            Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));
             return;
           }
+        } else {
+          Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));
+          return;
         }
-        Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));
-        return;
       } finally {
         setBusy(false);
       }
