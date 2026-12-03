@@ -173,8 +173,24 @@ export default function HomeScreen() {
     }
   };
 
+  // 전환하려고 멈춰 둔 작업을 대기 시간(유예) 안에 다시 시작: 전환 요청을 취소하고 그 작업으로 돌아간다
+  const resumeSource = async (t: HomeTask, switchId: string) => {
+    try {
+      await cancelSwitch(switchId);
+    } catch (e) {
+      Alert.alert('전환을 취소하지 못했어요', getErrorMessage(e));
+      return;
+    }
+    if (waitTimer.current) clearTimeout(waitTimer.current);
+    setPendingId(null);
+    setStage('none');
+    await reloadTimer();
+    startTimerFor(t);
+  };
+
   const onPlayOther = (t: HomeTask) => {
     const ps = timer?.state === 'SWITCH_WAITING' ? timer.pendingSwitch : null;
+    if (timer && ps && timer.focusTodoId === Number(t.id)) { resumeSource(t, ps.switchId); return; }
     if (timer && ps) {
       // 서버 시각 + 화면에 불러온 뒤 지난 시간 = 현재 서버 시각 (기기 시계 오차 방지)
       const nowServer = Date.parse(timer.serverTime) + (Date.now() - timerLoadedAt.current);
