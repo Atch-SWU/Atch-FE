@@ -66,17 +66,6 @@ export async function fetchTodosByDate(date: string, statuses?: TodoStatus[]): P
   return res.items;
 }
 
-/** 쿼리(`from=..&to=..` 또는 `date=..`)에 맞는 모든 페이지의 Todo */
-async function fetchAllPages(query: string): Promise<TodoResponse[]> {
-  const all: TodoResponse[] = [];
-  for (let page = 0; page < 10; page++) {
-    const res = await apiClient.get<TodoPageResponse>(`${BASE}?${query}&size=100&page=${page}`);
-    all.push(...res.items);
-    if (!res.hasNext) break;
-  }
-  return all;
-}
-
 /**
  * 캘린더 점 표시용: 오늘 이후(오늘 포함)에 할 일이 배정된 날짜들 ("YYYY-MM-DD").
  * 서버 목록은 '현재 배정 날짜' 기준이고 마감이 지난 미완료 작업은 오늘로 이월되므로,
@@ -87,8 +76,10 @@ export async function fetchTodoDates(from: string, to: string): Promise<Set<stri
   const start = from > today ? from : today;
   const dates = new Set<string>();
   if (start > to) return dates;
-  (await fetchAllPages(`from=${start}&to=${to}`)).forEach((t) => {
-    if (t.currentScheduleDate >= today) dates.add(t.currentScheduleDate);
+  // GET /todos/calendar: 범위 안에서 투두가 있는 배정 날짜만 한 번에 받는다 (완료 포함, 삭제 제외)
+  const res = await apiClient.get<{ dates?: string[] }>(`${BASE}/calendar?from=${start}&to=${to}`);
+  (res?.dates ?? []).forEach((d) => {
+    if (d >= today) dates.add(d);
   });
   return dates;
 }

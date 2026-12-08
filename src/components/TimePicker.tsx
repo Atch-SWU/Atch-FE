@@ -15,6 +15,7 @@ import { COLORS } from '../constants/token';
 interface TimePickerProps {
     value: Date;
     onChange: (d: Date) => void;
+    showAmPm?: boolean;
 }
 
 // ===== 휠 디자인 설정 =====
@@ -31,6 +32,10 @@ const MID = 3;
 // 가로 간격
 const AMPM_GAP = -20;
 const HOUR_MINUTE_GAP = -20;
+const DURATION_HOUR_MINUTE_GAP = 0;
+
+// 예상 소요 시간 숫자 정렬 간격
+const DURATION_TEXT_PADDING = 30;
 
 // 휠 옵션
 interface Option {
@@ -64,6 +69,8 @@ function Wheel({
     width,
     loop,
     marginRight,
+    align = 'center',
+    textPadding = 0,
 }: {
     options: Option[];
     selected: number;
@@ -71,6 +78,8 @@ function Wheel({
     width: number;
     loop: boolean;
     marginRight: number;
+    align?: 'center' | 'left' | 'right';
+    textPadding?: number;
 }) {
     const n = options.length;
     const copies = loop ? COPIES : 1;
@@ -194,17 +203,26 @@ function Wheel({
                         style={styles.item}
                         onPress={() => scrollToIndex(i, true)}
                     >
-                        <AppText
-                            variant={
-                                dist === 0
-                                    ? 'wheelSelected'
-                                    : 'wheelIdle'
-                            }
-                            color={color}
-                            style={styles.itemText}
+                        <View
+                            style={[
+                                styles.itemInner,
+                                align === 'left' && styles.alignLeft,
+                                align === 'right' && styles.alignRight,
+                                { paddingHorizontal: textPadding },
+                            ]}
                         >
-                            {options[i % n].label}
-                        </AppText>
+                            <AppText
+                                variant={
+                                    dist === 0
+                                        ? 'wheelSelected'
+                                        : 'wheelIdle'
+                                }
+                                color={color}
+                                style={styles.itemText}
+                            >
+                                {options[i % n].label}
+                            </AppText>
+                        </View>
                     </Pressable>
                 );
             })}
@@ -212,15 +230,21 @@ function Wheel({
     );
 }
 
-/** 시간 피커: AM/PM · 시 · 분 */
+/** 시간 피커: AM/PM · 시 · 분 또는 시 · 분 */
 export default function TimePicker({
     value,
     onChange,
+    showAmPm = true,
 }: TimePickerProps) {
     const h24 = value.getHours();
 
     const ampm = h24 < 12 ? 0 : 1;
-    const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+
+    // AM/PM 표시 여부에 따라 시간값 계산
+    const hour12 = showAmPm
+        ? h24 % 12 === 0 ? 12 : h24 % 12
+        : h24 === 0 ? 1 : h24;
+
     const minute = (Math.round(value.getMinutes() / 5) * 5) % 60;
 
     const emit = (
@@ -230,34 +254,47 @@ export default function TimePicker({
     ) => {
         const d = new Date(value);
 
-        d.setHours(
-            (nextHour12 % 12) + nextAmpm * 12,
-            nextMinute,
-            0,
-            0,
-        );
+        if (showAmPm) {
+            d.setHours(
+                (nextHour12 % 12) + nextAmpm * 12,
+                nextMinute,
+                0,
+                0,
+            );
+        } else {
+            // 예상 소요 시간은 AM/PM 없이 1~12시간으로 저장
+            d.setHours(nextHour12, nextMinute, 0, 0);
+        }
 
         onChange(d);
     };
 
     return (
         <View style={styles.wrap}>
-            <Wheel
-                options={AMPM}
-                selected={ampm}
-                onSelect={(v) => emit(v, hour12, minute)}
-                width={64}
-                loop={false}
-                marginRight={AMPM_GAP}
-            />
+            {showAmPm && (
+                <Wheel
+                    options={AMPM}
+                    selected={ampm}
+                    onSelect={(v) => emit(v, hour12, minute)}
+                    width={64}
+                    loop={false}
+                    marginRight={AMPM_GAP}
+                />
+            )}
 
             <Wheel
                 options={HOURS}
                 selected={hour12}
                 onSelect={(v) => emit(ampm, v, minute)}
-                width={30}
+                width={showAmPm ? 30 : 50}
                 loop
-                marginRight={HOUR_MINUTE_GAP}
+                marginRight={
+                    showAmPm
+                        ? HOUR_MINUTE_GAP
+                        : DURATION_HOUR_MINUTE_GAP
+                }
+                align={showAmPm ? 'center' : 'right'}
+                textPadding={showAmPm ? 0 : DURATION_TEXT_PADDING}
             />
 
             <Wheel
@@ -267,6 +304,8 @@ export default function TimePicker({
                 width={40}
                 loop
                 marginRight={0}
+                align={showAmPm ? 'center' : 'left'}
+                textPadding={showAmPm ? 0 : DURATION_TEXT_PADDING}
             />
         </View>
     );
@@ -287,6 +326,18 @@ const styles = StyleSheet.create({
         height: ROW_H,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    itemInner: {
+        width: '100%',
+        height: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    alignLeft: {
+        alignItems: 'flex-start',
+    },
+    alignRight: {
+        alignItems: 'flex-end',
     },
     itemText: {
         fontSize: 20,

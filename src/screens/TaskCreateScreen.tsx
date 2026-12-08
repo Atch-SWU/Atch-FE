@@ -19,6 +19,7 @@ import ChevronLeft from '../assets/icon/chevron-left.svg';
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
 import { createTodo, updateTodo, getErrorMessage } from '../api/todoApi';
+import { checkRecurrenceRecommendations } from '../components/RecurrenceRecommendationHost';
 import { ApiError } from '../api/apiClient';
 import {
   createDecomposedTodos, createDraft, decomposeTask, predictTime, predictTimeBatch, Schedule,
@@ -140,8 +141,7 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   const hasSubtasks = aiSplit && subtasks.length > 0;
   /** 세부 분량을 모두 시간 입력해 '총 00분 · 0단계' 카드가 보이는 상태 */
   const showTotal = hasSubtasks && allTimed;
-  /** 세부 분량 중 하나라도 시간을 입력했으면 소요 시간의 직접 입력창은 숨긴다 */
-  const hideDirectInput = hasSubtasks && anyTimed;
+  const hideDirectInput = aiSplit;
   //예상 작업 소요 시간은 선택 사항으로 수정
   const canCreate = name.trim().length > 0 && periodValid;
 
@@ -250,6 +250,8 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
           creationRequestId: creationRequestId.current,
           estimateChoice: choice,
         });
+        // 저장이 끝난 뒤 반복 일정 추천을 따로 확인 (기다리지 않고, 실패해도 저장에는 영향 없음)
+        checkRecurrenceRecommendations();
       }
       navigation.goBack();
     } catch (e) {
