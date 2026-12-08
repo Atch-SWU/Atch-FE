@@ -39,4 +39,8 @@ export type RootStackParamList = {
     pauseCount: number;
     nextTask: TaskParam | null;
   };
+  RecurrenceEdit: {
+    id: number;
+    title: string;
+  };
 };

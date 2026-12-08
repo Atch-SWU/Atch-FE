@@ -25,6 +25,8 @@ import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 import AppSettingsScreen from './src/screens/AppSettingsScreen';
 import PushSettingsScreen from './src/screens/PushSettingsScreen';
 import RecurrenceManageScreen from './src/screens/RecurrenceManageScreen';
+import RecurrenceEditScreen from './src/screens/RecurrenceEditScreen';
+import RecurrenceRecommendationHost from './src/components/RecurrenceRecommendationHost';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -173,6 +175,11 @@ export default function App() {
               />
 
               <Stack.Screen
+                name="RecurrenceEdit"
+                component={RecurrenceEditScreen}
+              />
+
+              <Stack.Screen
                 name="SessionComplete"
                 component={SessionCompleteScreen}
                 options={{
@@ -181,6 +188,9 @@ export default function App() {
               />
             </Stack.Navigator>
           </NavigationContainer>
+
+          {/* 투두 생성 후 반복 일정 추천 팝업 */}
+          <RecurrenceRecommendationHost />
         </View>
       </View>
     </SafeAreaProvider>
