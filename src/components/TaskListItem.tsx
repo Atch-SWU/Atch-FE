@@ -13,12 +13,16 @@ interface TaskListItemProps {
   onDelete?: () => void;
   /** 왼쪽 스와이프 → 연필 탭 시 */
   onEdit?: () => void;
+  /** 밀려서 열린 상태를 부모가 제어 (한 번에 하나만 열리게 할 때) */
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onSwipeStart?: () => void;
 }
 
 /** 투두리스트 '오늘 할 일' 항목 (피그마 6:7860 · 스와이프 삭제 6:7920) */
-export default function TaskListItem({ title, parent, estimateText, onPress, onDelete, onEdit }: TaskListItemProps) {
+export default function TaskListItem({ title, parent, estimateText, onPress, onDelete, onEdit, isOpen, onOpenChange, onSwipeStart }: TaskListItemProps) {
   return (
-    <SwipeDeleteRow onDelete={onDelete} onEdit={onEdit}>
+    <SwipeDeleteRow onDelete={onDelete} onEdit={onEdit} isOpen={isOpen} onOpenChange={onOpenChange} onSwipeStart={onSwipeStart}>
       <Pressable style={styles.row} onPress={onPress}>
         <View style={styles.texts}>
           {parent ? <AppText variant="todoParent" color={COLORS.textWeak}>{parent}</AppText> : null}

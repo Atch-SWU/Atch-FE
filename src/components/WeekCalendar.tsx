@@ -27,6 +27,12 @@ const DOT = 5;
 
 const monthHeight = (rows: number) => MONTH_DAY_TOP + MONTH_ROW_H * (rows - 1) + 22 + MONTH_BOTTOM_PAD;
 
+/** 실제 오늘인지 (선택된 날짜라도 오늘이면 점을 유지하기 위함) */
+const isTodayDate = (d: { y: number; m: number; day: number }) => {
+  const n = new Date();
+  return d.y === n.getFullYear() && d.m === n.getMonth() && d.day === n.getDate();
+};
+
 export type SelDate = { y: number; m: number; day: number };
 
 type Props = {
@@ -192,7 +198,7 @@ export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease
                 >
                   {d.day}
                 </AppText>
-                {markedDates?.has(keyOf(d)) ? <View style={styles.weekDot} /> : null}
+                {markedDates?.has(keyOf(d)) && (!sel || isTodayDate(d)) ? <View style={[styles.weekDot, sel && styles.weekDotSel]} /> : null}
               </Pressable>
             );
           })}
@@ -244,7 +250,7 @@ export default function WeekCalendar({ selected, onSelectDate, onGrab, onRelease
                       >
                         {d}
                       </AppText>
-                      {markedDates?.has(keyOf(cellDate)) ? <View style={[styles.monthDot, sel && styles.monthDotSel]} /> : null}
+                      {markedDates?.has(keyOf(cellDate)) && (!sel || isTodayDate(cellDate)) ? <View style={[styles.monthDot, sel && styles.monthDotSel]} /> : null}
                     </Pressable>
                   );
                 })}
@@ -274,7 +280,7 @@ const styles = StyleSheet.create({
     flexGrow: BOX_SEL_W, flexBasis: 0, paddingTop: 7,
     backgroundColor: COLORS.primarySoft, borderWidth: 1, borderColor: COLORS.primary,
   },
-  boxNum: { marginTop: 7 },
+  boxNum: { marginTop: 6 },
   // 월간
   monthLayer: {
     position: 'absolute', top: 0, left: 0, right: 0,
@@ -299,9 +305,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
   },
   // 할 일이 있는 날 표시 점
-  weekDot: { position: 'absolute', bottom: 3, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: COLORS.primary },
+  weekDot: { position: 'absolute', bottom: 2, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: COLORS.primary },
   monthDot: { position: 'absolute', top: 28, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: COLORS.primary },
-  monthDotSel: { top: 32 },
+  weekDotSel: { bottom: 1 },
+  monthDotSel: { top: 33 },
   // 핸들
   handleWrap: {
     position: 'absolute', left: 0, right: 0, bottom: -27, height: 24,
