@@ -4,7 +4,6 @@ import {
     StyleSheet,
     TouchableOpacity,
     Image,
-    Alert,
 } from 'react-native';
 import { saveTokens, saveUserEmail } from '../api/tokenStorage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +12,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AppText from '../components/AppText';
 import AppButton from '../components/AppButton';
 import FormInput from '../components/FormInput';
+import NoticeModal from '../components/NoticeModal';
 import { COLORS } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
 import { BASE_URL } from '../api/config';
@@ -27,14 +27,14 @@ export default function LoginScreen({ navigation }: Props) {
     const [userId, setUserId] = useState('');
     const [password, setPassword] = useState('');
     const [isLoggingIn, setIsLoggingIn] = useState(false);
+    const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
     const handleLogin = async () => {
         const email = userId.trim();
 
         // 입력값 확인
         if (!email || !password) {
-            Alert.alert(
-                '로그인 안내',
+            setNoticeMessage(
                 '이메일과 비밀번호를 입력해 주세요.'
             );
             return;
@@ -77,10 +77,9 @@ export default function LoginScreen({ navigation }: Props) {
                     !data?.accessToken ||
                     !data?.refreshToken
                 ) {
-                    Alert.alert(
-                        '로그인 오류',
-                        '서버 응답에 토큰 정보가 없습니다.'
-                    );
+                    setNoticeMessage(
+                '서버 응답에 토큰 정보가 없습니다.'
+            );
                     return;
                 }
 
@@ -90,10 +89,9 @@ export default function LoginScreen({ navigation }: Props) {
                 } catch (storageError) {
                     console.error('토큰 저장 오류:', storageError);
 
-                    Alert.alert(
-                        '로그인 오류',
-                        '로그인 정보 저장에 실패했어요. 다시 시도해 주세요.'
-                    );
+                    setNoticeMessage(
+                '로그인 정보 저장에 실패했어요. 다시 시도해 주세요.'
+            );
 
                     return;
                 }
@@ -108,24 +106,21 @@ export default function LoginScreen({ navigation }: Props) {
 
             // 이메일 또는 비밀번호 오류
             if (response.status === 401) {
-                Alert.alert(
-                    '로그인 실패',
-                    '이메일 또는 비밀번호를 확인해 주세요.'
-                );
+                setNoticeMessage(
+                '이메일 또는 비밀번호를 확인해 주세요.'
+            );
                 return;
             }
 
             // 그 외 서버 오류
-            Alert.alert(
-                '로그인 실패',
+            setNoticeMessage(
                 data?.message ??
                 `로그인에 실패했습니다. (${response.status})`
             );
         } catch (error) {
             console.error('로그인 오류:', error);
 
-            Alert.alert(
-                '연결 오류',
+            setNoticeMessage(
                 '서버에 연결할 수 없습니다. 네트워크와 서버 상태를 확인해 주세요.'
             );
         } finally {
@@ -286,6 +281,12 @@ export default function LoginScreen({ navigation }: Props) {
                     </TouchableOpacity>
                 </View>
             </View>
+
+            <NoticeModal
+                visible={noticeMessage !== null}
+                message={noticeMessage ?? ''}
+                onClose={() => setNoticeMessage(null)}
+            />
         </View>
     );
 }

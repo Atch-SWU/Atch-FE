@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, ScrollView, Alert, StyleSheet } from 'react-native';
+import { View, ScrollView, Alert, Image, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -28,6 +28,15 @@ export default function ToDoListScreen() {
   const [scrollLocked, setScrollLocked] = useState(false);
   const [selected, setSelected] = useState<SelDate>(TODAY);
   const [deleteTarget, setDeleteTarget] = useState<TodoResponse | null>(null);
+  // 밀어서 휴지통·연필이 열린 항목 (한 번에 하나만 열림)
+  const [openId, setOpenId] = useState<number | null>(null);
+  const swipeProps = (id: number) => ({
+    isOpen: openId === id,
+    onOpenChange: (open: boolean) =>
+      setOpenId((prev) => (open ? id : prev === id ? null : prev)),
+    // 다른 항목을 밀기 시작하면 열려 있던 항목은 닫는다
+    onSwipeStart: () => setOpenId((prev) => (prev === id ? prev : null)),
+  });
 
   const isToday = selected.y === TODAY.y && selected.m === TODAY.m && selected.day === TODAY.day;
   const dateStr = toDateString(new Date(selected.y, selected.m, selected.day));
@@ -58,6 +67,11 @@ export default function ToDoListScreen() {
   const overdueTasks = waiting.filter((t) => t.overdue);
   const dayTasks = waiting.filter((t) => !t.overdue);
   const doneTasks = items.filter((t) => t.status === 'COMPLETED');
+  // 남은 할 일(진행중·마감 초과 포함)이 없고 완료한 작업만 있는 상태
+  const allDone =
+    !loading && !error &&
+    startedTasks.length === 0 && overdueTasks.length === 0 && dayTasks.length === 0 &&
+    doneTasks.length > 0;
   const dow = WEEKDAY_KR[new Date(selected.y, selected.m, selected.day).getDay()];
 
   const onEdit = (t: TodoResponse) => {
@@ -153,6 +167,7 @@ export default function ToDoListScreen() {
                   estimateText={chipText(t)}
                   onDelete={() => setDeleteTarget(t)}
                   onEdit={() => onEdit(t)}
+                  {...swipeProps(t.id)}
                 />
               ))}
             </View>
@@ -173,8 +188,21 @@ export default function ToDoListScreen() {
                 estimateText={chipText(t)}
                 onDelete={() => setDeleteTarget(t)}
                   onEdit={() => onEdit(t)}
+                {...swipeProps(t.id)}
               />
             ))
+          ) : allDone ? (
+            // 할 일을 모두 끝냈을 때의 빈 화면
+            <View style={styles.allDone}>
+              <Image
+                source={require('../assets/character/metchi.png')}
+                style={styles.allDoneImage}
+                resizeMode="contain"
+              />
+              <AppText variant="popupSub" color={COLORS.gray400} style={styles.allDoneText}>
+                모든 작업을 완료했어요!
+              </AppText>
+            </View>
           ) : (
             <AppText variant="bodySmall" color={COLORS.textWeak}>
               {error ?? (loading ? '불러오는 중이에요.' : '등록된 할 일이 없어요.')}
@@ -210,6 +238,10 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SPACING.screenH },
   calWrap: { marginTop: 30 - HEADER_LIFT },
   label: { marginTop: 30 },
-  block: { marginTop: 12 },
+  block: { marginTop: 12, gap: 10 },
   list: { marginTop: 12, gap: 10 },
+  allDone: { alignItems: 'center', paddingTop: 36 },
+  // 피그마의 연한 회색 캐릭터: 원본 캐릭터를 흐리게 표시해 비슷한 톤을 냄
+  allDoneImage: { width: 190, height: 159, opacity: 0.15 },
+  allDoneText: { marginTop: 28, textAlign: 'center' },
 });
