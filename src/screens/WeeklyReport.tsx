@@ -5,13 +5,12 @@ import {
     StyleSheet,
     Pressable,
     Animated,
-    Image,
     Text,
 } from 'react-native';
 
 import AppText from '../components/AppText';
 import { COLORS } from '../constants/token';
-import ReportCharacter from '../assets/icon/auth-logo.png';
+import Character from '../components/Character';
 
 import RoundedChevron from '../components/RoundedChevron';
 import TaskDurationBarChart from '../components/TaskDurationBarChart';
@@ -530,11 +529,7 @@ export default function WeeklyReport() {
                     {/* 캐릭터 이미지 + 멘트 */}
                     {apiReport && (
                         <View style={styles.characterSection}>
-                            <Image
-                                source={ReportCharacter}
-                                style={styles.characterImage}
-                                resizeMode="contain"
-                            />
+                            <Character size={180} />
 
                             {peakWeekday !== null && (
                                 <View style={styles.messageBubbleWrapper}>

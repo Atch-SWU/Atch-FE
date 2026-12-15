@@ -136,13 +136,6 @@ export default function LoginScreen({ navigation }: Props) {
         navigation.navigate('SignUp');
     };
 
-    const handleSnsLogin = (
-        type: 'kakao' | 'google' | 'apple'
-    ) => {
-        // TODO: SNS 로그인 API 연동
-        console.log(`${type} 로그인`);
-    };
-
     return (
         <View
             style={[
@@ -228,60 +221,6 @@ export default function LoginScreen({ navigation }: Props) {
                 </TouchableOpacity>
             </View>
 
-            {/* SNS 로그인 영역 */}
-            <View style={styles.snsSection}>
-                <AppText
-                    variant="snsLoginText"
-                    color={COLORS.gray400}
-                >
-                    SNS 계정으로 로그인하기
-                </AppText>
-
-                <View style={styles.snsButtonRow}>
-                    <TouchableOpacity
-                        style={[
-                            styles.snsButton,
-                            styles.googleButton,
-                        ]}
-                        onPress={() => handleSnsLogin('google')}
-                    >
-                        <Image
-                            source={require('../assets/icon/social-google.png')}
-                            style={styles.snsIcon}
-                            resizeMode="contain"
-                        />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[
-                            styles.snsButton,
-                            styles.appleButton,
-                        ]}
-                        onPress={() => handleSnsLogin('apple')}
-                    >
-                        <Image
-                            source={require('../assets/icon/social-apple.png')}
-                            style={styles.snsIcon}
-                            resizeMode="contain"
-                        />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[
-                            styles.snsButton,
-                            styles.kakaoButton,
-                        ]}
-                        onPress={() => handleSnsLogin('kakao')}
-                    >
-                        <Image
-                            source={require('../assets/icon/social-kakao.png')}
-                            style={styles.kakaoIcon}
-                            resizeMode="contain"
-                        />
-                    </TouchableOpacity>
-                </View>
-            </View>
-
             <NoticeModal
                 visible={noticeMessage !== null}
                 message={noticeMessage ?? ''}
@@ -331,48 +270,13 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.gray300,
     },
 
-    snsSection: {
-        alignItems: 'center',
-        marginTop: 59,
-    },
 
-    snsButtonRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 16,
-        marginTop: 17,
-    },
 
-    snsButton: {
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 
-    kakaoButton: {
-        backgroundColor: '#FDDC3F',
-    },
 
-    googleButton: {
-        backgroundColor: COLORS.white,
-    },
 
-    appleButton: {
-        backgroundColor: COLORS.black,
-    },
 
-    snsIcon: {
-        width: 20,
-        height: 20,
-    },
 
-    kakaoIcon: {
-        width: 35,
-        height: 35,
-    },
 
     /* 로그인 상단 이미지 */
     logoSection: {

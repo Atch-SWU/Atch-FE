@@ -22,7 +22,7 @@ import { createTodo, updateTodo, getErrorMessage } from '../api/todoApi';
 import { checkRecurrenceRecommendations } from '../components/RecurrenceRecommendationHost';
 import { ApiError } from '../api/apiClient';
 import {
-  createDecomposedTodos, createDraft, decomposeTask, predictTime, predictTimeBatch, Schedule,
+  createDecomposedTodos, createDraft, decomposeTask, getAiErrorMessage, predictTime, predictTimeBatch, Schedule,
 } from '../api/aiApi';
 import { toDateString, toTimeString, seoulWallClock } from '../utils/date';
 
@@ -42,6 +42,10 @@ interface Prediction {
   kind: 'batch' | 'single';
   /** 상세 확인 팝업에 보여줄 작업별 AI 제안시간 */
   items: Subtask[];
+  /** 단건 예측을 받을 때의 입력(이름·메모·직접 입력 시간). 저장 시 같은 입력일 때만 AI 제안을 연결한다 */
+  inputKey?: string;
+  /** 서버가 AI(Claude) 대신 내 작업 기록 통계로 계산한 대체 제안인지 (mode=STATISTICAL_BASELINE) */
+  fallback?: boolean;
 }
 
 /** 서버가 한 번에 저장할 수 있는 세부 작업 최대 개수 */
@@ -68,7 +72,10 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   const init = useMemo(() => {
     if (!editing0) return null;
     const s = seoulWallClock(editing0.startAt);
-    const e = seoulWallClock(editing0.dueAt);
+    // 하루종일 투두의 마감은 '다음 서울 날짜 00:00(미포함)'으로 내려온다. 화면에는 시작과 같은 날로 보여줘야 다시 하루종일로 저장할 수 있다.
+    const e = editing0.allDay
+      ? new Date(s.getFullYear(), s.getMonth(), s.getDate())
+      : seoulWallClock(editing0.dueAt);
     const secOfDay = (d: Date) => d.getHours() * 3600 + d.getMinutes() * 60;
     const allDayish = editing0.allDay || (secOfDay(s) === 0 && secOfDay(e) >= 24 * 3600 - 60);
     const est = editing0.userEstimatedDurationMinutes ?? 0;
@@ -76,6 +83,7 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       allDay: editing0.allDay,
       start: s, end: e,
       noTimes: allDayish,
+      origMin: est,
       hours: est >= 60 ? String(Math.floor(est / 60)) : '',
       minutes: est > 0 && est % 60 > 0 ? String(est % 60) : '',
     };
@@ -110,6 +118,14 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   const [aiApplied, setAiApplied] = useState(false);
   const [predicting, setPredicting] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  // 수정 화면: 이 작업에서 AI 예측을 이미 썼는지 (서버는 작업당 성공 1회, 같은 입력의 재요청만 허용)
+  const [aiUsed, setAiUsed] = useState(
+    editing0 != null && (editing0.selectedEstimateType === 'AI' || editing0.aiEstimatedDurationMinutes != null),
+  );
+  // 마지막으로 AI 예측을 받았던 입력 (수정 화면에서 같은 입력일 때만 다시 볼 수 있다)
+  const lastPredictKey = useRef<string | null>(
+    editing0 != null ? JSON.stringify([editing0.title.trim(), (editing0.memo ?? '').trim(), init?.origMin ?? 0]) : null,
+  );
 
   const [memo, setMemo] = useState(editing0?.memo ?? '');
   const [submitting, setSubmitting] = useState(false);
@@ -119,8 +135,6 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   const draftId = useRef<string | null>(null);
   // 세부 분량 나누기 결과의 원본 초안 ID / 원본 태스크명
   const decomp = useRef<{ id: string; sourceName: string } | null>(null);
-  // 마지막으로 세부 분량을 나눌 때의 입력값. 껐다 켰을 때 같은 입력이면 저장해 둔 결과를 다시 보여준다.
-  const decompKey = useRef<string | null>(null);
 
   const durationMin = (parseInt(hours || '0', 10) || 0) * 60 + (parseInt(minutes || '0', 10) || 0);
   const timedSubtasks = subtasks.filter((s) => s.minutes != null);
@@ -128,6 +142,8 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   const allTimed = subtasks.length > 0 && timedSubtasks.length === subtasks.length;
   const subtaskTotal = subtasks.reduce((sum, s) => sum + (s.minutes ?? 0), 0);
   const baseMin = allTimed ? subtaskTotal : durationMin;
+  /** 단건 AI 예측에 쓰이는 입력. 서버는 같은 초안에 다른 입력의 예측·저장을 409로 거절한다 */
+  const singleInputKey = JSON.stringify([name.trim(), memo.trim(), durationMin]);
   // 필수: 태스크 이름 / 기간 설정(시작·종료, 종료가 시작보다 빠르면 안 됨) / 예상 소요 시간
   // 시간은 선택: 날짜만 입력하면 시작은 00:00, 종료는 23:59로 본다 (같은 날이면 하루 종일)
   const periodFilled = startDate != null && endDate != null;
@@ -142,6 +158,10 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   /** 세부 분량을 모두 시간 입력해 '총 00분 · 0단계' 카드가 보이는 상태 */
   const showTotal = hasSubtasks && allTimed;
   const hideDirectInput = aiSplit;
+  // AI로 한 번 나눈 뒤에는 원본 태스크명을 바꿀 수 없다 (저장 때 나눌 때의 원본 이름으로 보내야 하고, 나누기는 세션당 한 번만 가능)
+  // 수정 화면에서는 AI 제안값으로 저장된 태스크의 이름도 바꿀 수 없다 (예측이 이 이름·입력 기준이라 이름이 바뀌면 AI 제안이 해제될 수 있음)
+  const aiSavedEdit = isEdit && editing0?.selectedEstimateType === 'AI';
+  const nameLocked = (!isEdit && decomp.current != null) || aiSavedEdit;
   //예상 작업 소요 시간은 선택 사항으로 수정
   const canCreate = name.trim().length > 0 && periodValid;
 
@@ -165,7 +185,8 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
     setEndTime(null);
   };
   const ensureDraft = async () => {
-    if (!draftId.current) draftId.current = (await createDraft()).draftId;
+    // 수정 화면에서는 저장된 투두에 연결된 초안을 받는다 (작업당 AI 예측 성공 1회 한도는 투두 기준)
+    if (!draftId.current) draftId.current = (await createDraft(undefined, editing0?.id)).draftId;
     return draftId.current;
   };
 
@@ -178,7 +199,10 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
     if (!v) return;
     const start = startDate ?? new Date();
     setStartDate(start);
-    syncEnd(start);
+    // 수정 화면: 서버의 하루종일은 시작·마감이 같은 날이어야 하므로 종료일을 시작일로 맞춘다
+    // (그대로 두면 여러 날짜 구간으로 저장되어 하루종일로 바뀌지 않는다)
+    if (isEdit) setEndDate(start);
+    else syncEnd(start);
   };
   const onChangeStartDate = (d: Date) => {
     setStartDate(d);
@@ -193,39 +217,56 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
     return r.token;
   };
 
+  /** 저장에 연결할 AI 예상시간 선택 (없으면 입력한 값만 저장) */
+  const buildChoice = async () => {
+    let choice: { draftId: string; selectedEstimateType: 'USER' | 'AI'; predictionToken?: string } | undefined;
+    // 단건 제안은 예측 때와 같은 입력(이름·메모·직접 입력 시간)이고 직접 입력 시간이 있을 때만 연결한다.
+    // 입력이 달라졌거나 시간을 지웠다면 제안 없이 입력한 값 그대로 저장한다.
+    const singleStale =
+      prediction?.kind === 'single' && (prediction.inputKey !== singleInputKey || durationMin <= 0);
+    if (prediction && !singleStale && prediction.kind === (hasSubtasks ? 'batch' : 'single')) {
+      choice = {
+        draftId: hasSubtasks ? decomp.current!.id : draftId.current!,
+        selectedEstimateType: aiApplied ? 'AI' : 'USER',
+        predictionToken: await freshToken(prediction),
+      };
+    }
+    return choice;
+  };
+
   const onCreate = async () => {
     if (!canCreate || submitting || !startDate || !endDate) return;
     setSubmitting(true);
     if (editing0) {
       try {
+        const choice = await buildChoice();
         await updateTodo(editing0.id, {
           title: name.trim(),
           // 메모를 지우면 null 을 보내 서버의 메모를 삭제한다
           memo: memo.trim() || null,
           ...schedule(),
-          // 소요 시간을 비우면 필드를 보내지 않아 서버의 예상 시간도 비워진다 (0 전송 금지)
+          // 소요 시간을 비우면 필드를 보내지 않아 서버의 예상 시간·AI 제안도 해제된다 (0 전송 금지).
+          // 값을 그대로 두면 기존 예상시간(직접 입력 또는 이미 적용한 AI 제안)이 유지되고, 값을 바꾸면 직접 입력으로 바뀐다.
           ...(durationMin > 0 ? { userEstimatedDurationMinutes: durationMin } : {}),
+          ...(choice ? { estimateChoice: choice } : {}),
         });
         navigation.goBack();
       } catch (e) {
-        const msg = e instanceof ApiError && e.status === 409
-          ? '실행 중이거나 완료된 작업은 수정할 수 없어요. 일시정지한 뒤 다시 시도해 주세요.'
-          : getErrorMessage(e);
-        Alert.alert('태스크를 수정하지 못했어요', msg);
+        // 409 중 AI 제안이 만료됐거나 입력이 달라진 경우 (TODO_* 코드는 실행 중·완료 상태 충돌)
+        if (e instanceof ApiError && e.status === 409 && prediction && !e.code?.startsWith('TODO_')) {
+          draftId.current = null;
+          resetPrediction();
+          Alert.alert('태스크를 수정하지 못했어요', getAiErrorMessage(e, 'save'));
+        } else {
+          Alert.alert('태스크를 수정하지 못했어요', getErrorMessage(e));
+        }
       } finally {
         setSubmitting(false);
       }
       return;
     }
     try {
-      let choice: { draftId: string; selectedEstimateType: 'USER' | 'AI'; predictionToken?: string } | undefined;
-      if (prediction && prediction.kind === (hasSubtasks ? 'batch' : 'single')) {
-        choice = {
-          draftId: hasSubtasks ? decomp.current!.id : draftId.current!,
-          selectedEstimateType: aiApplied ? 'AI' : 'USER',
-          predictionToken: await freshToken(prediction),
-        };
-      }
+      const choice = await buildChoice();
       if (hasSubtasks && decomp.current) {
         await createDecomposedTodos({
           creationRequestId: creationRequestId.current,
@@ -256,7 +297,14 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       navigation.goBack();
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 0) creationRequestId.current = Crypto.randomUUID();
-      Alert.alert('태스크를 추가하지 못했어요', getErrorMessage(e));
+      // 409: AI 제안이 만료됐거나 입력이 달라진 경우. 예전 제안을 버려 다음 저장은 제안 없이 되게 하고, 다시 예측할 수 있게 초안도 새로 받는다.
+      if (e instanceof ApiError && e.status === 409 && prediction) {
+        if (prediction.kind === 'single') draftId.current = null;
+        resetPrediction();
+        Alert.alert('태스크를 추가하지 못했어요', getAiErrorMessage(e, 'save'));
+      } else {
+        Alert.alert('태스크를 추가하지 못했어요', getErrorMessage(e));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -273,17 +321,19 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       Alert.alert('AI 세부 분량 나누기', '태스크 이름과 기간을 먼저 입력해 주세요.');
       return;
     }
-    const key = JSON.stringify([name.trim(), aiPrompt.trim(), memo.trim(), schedule()]);
-    const cached = decomp.current != null && subtasks.length > 0;
-    if (cached && decompKey.current === key) {
+    // AI 나누기는 호출 비용 때문에 한 번의 생성 세션에서 한 번만 호출한다.
+    // 이미 나눈 결과가 있으면 입력란(작업 내용·이름·메모·기간)을 바꿨더라도 AI를 다시 부르지 않고 저장해 둔 결과를 다시 보여준다.
+    if (decomp.current != null) {
+      if (subtasks.length === 0) {
+        Alert.alert('AI 세부 분량 나누기', '이미 AI로 나눈 작업이에요. 나누지 않고 추가해 주세요.');
+        return;
+      }
       setAiSplit(true);
       return;
     }
     setAiSplit(true);
     setAiLoading(true);
     try {
-      // 입력이 바뀌었으면 새 초안으로 다시 나눈다
-      if (cached) { draftId.current = null; decomp.current = null; }
       const draft = await ensureDraft();
       const res = await decomposeTask({
         draftId: draft,
@@ -293,14 +343,14 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
         ...schedule(),
       });
       decomp.current = { id: res.decompositionDraftId, sourceName: res.sourceTaskName ?? name.trim() };
-      decompKey.current = key;
       setSubtasks(res.steps.map((st) => ({ id: st.draftId, label: st.title, minutes: null })));
     } catch (e) {
       setAiSplit(false);
       setSubtasks([]);
       decomp.current = null;
-      decompKey.current = null;
-      Alert.alert('세부 분량을 나누지 못했어요', getErrorMessage(e));
+      // 409 등으로 실패하면 이 초안은 다시 쓸 수 없을 수 있어 새 초안으로 다시 시도하게 한다
+      if (e instanceof ApiError && e.status === 409) draftId.current = null;
+      Alert.alert('세부 분량을 나누지 못했어요', getAiErrorMessage(e, 'decompose'));
     } finally {
       setAiLoading(false);
     }
@@ -322,6 +372,7 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
         token: res.predictionToken,
         at: Date.now(),
         kind: 'batch',
+        fallback: res.predictions.some((p) => p.mode === 'STATISTICAL_BASELINE'),
         items: res.predictions.map((p) => ({
           id: p.draftId,
           label: subtasks.find((st) => st.id === p.draftId)?.label ?? '',
@@ -343,6 +394,8 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       at: Date.now(),
       kind: 'single',
       items: [{ id: 'single', label: name.trim(), minutes: res.prediction.aiEstimatedDurationMinutes }],
+      inputKey: singleInputKey,
+      fallback: res.prediction.mode === 'STATISTICAL_BASELINE',
     };
   };
 
@@ -351,10 +404,16 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
     if (!name.trim()) { Alert.alert('AI 시간 예측', '태스크 이름을 먼저 입력해 주세요.'); return; }
     setPredicting(true);
     try {
-      setPrediction(await requestPrediction());
+      const r = await requestPrediction();
+      setPrediction(r);
       setAiApplied(false);
+      if (isEdit && r.inputKey) {
+        setAiUsed(true);
+        lastPredictKey.current = r.inputKey;
+      }
     } catch (e) {
-      Alert.alert('시간을 예측하지 못했어요', getErrorMessage(e));
+      if (e instanceof ApiError && e.status === 409) draftId.current = null;
+      Alert.alert('시간을 예측하지 못했어요', getAiErrorMessage(e, 'predict'));
     } finally {
       setPredicting(false);
     }
@@ -365,7 +424,27 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   // 묶음 제안 토큰은 예측 때 보낸 메모와 같은 메모로만 저장할 수 있어, 메모가 바뀌면 제안을 다시 받게 한다
   const onChangeMemo = (v: string) => {
     setMemo(v);
+    if (prediction != null) invalidateSinglePrediction();
     if (prediction?.kind === 'batch') resetPrediction();
+  };
+  // 단건 예측은 이름·메모·직접 입력 시간이 바뀌면 더 이상 맞지 않는다.
+  // 같은 초안에는 다른 입력으로 다시 예측할 수 없으므로 초안도 버려서 다음 예측 때 새로 받는다.
+  function invalidateSinglePrediction() {
+    if (prediction?.kind !== 'single') return;
+    resetPrediction();
+    draftId.current = null;
+  }
+  const onChangeName = (v: string) => {
+    setName(v);
+    invalidateSinglePrediction();
+  };
+  const onChangeHours = (v: string) => {
+    setHours(v);
+    invalidateSinglePrediction();
+  };
+  const onChangeMinutes = (v: string) => {
+    setMinutes(v);
+    invalidateSinglePrediction();
   };
 
   /** 세부 분량 이름 수정 (SubtaskList 인라인 편집에서 호출) */
@@ -391,7 +470,7 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       setNewStepId(d.draftId);
       resetPrediction();
     } catch (e) {
-      Alert.alert('세부 분량을 추가하지 못했어요', getErrorMessage(e));
+      Alert.alert('세부 분량을 추가하지 못했어요', getAiErrorMessage(e, 'draft'));
     } finally {
       setAddingStep(false);
     }
@@ -408,7 +487,19 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
   // 적용하기 = AI 제안시간을 선택 (직접 입력한 시간은 그대로 보존되고, 저장할 때 estimateChoice 로 전달)
   const applyPrediction = () => setAiApplied((v) => !v);
 
-  const detailItems: Subtask[] = prediction?.items ?? [];
+  // 수정 화면: 이미 AI 제안값으로 저장된 작업이고 직접 입력값을 그대로 두었을 때 (값을 바꾸면 AI 제안이 해제되므로 숨긴다)
+  const origMin = init?.origMin ?? 0;
+  const editAiMinutes = editing0?.aiEstimatedDurationMinutes ?? editing0?.estimatedDurationMinutes ?? 0;
+  const aiActiveLocked =
+    isEdit && editing0?.selectedEstimateType === 'AI' && prediction == null && durationMin > 0 && durationMin === origMin;
+  // 수정 화면: AI 예측은 작업당 성공 1회라, 이미 쓴 작업은 예측 때와 같은 입력일 때만 다시 볼 수 있다
+  const editLockedHint =
+    isEdit && aiUsed && durationMin > 0 && singleInputKey !== lastPredictKey.current
+      ? 'AI 예측은 작업당 한 번만 쓸 수 있어요'
+      : undefined;
+
+  const detailItems: Subtask[] = prediction?.items
+    ?? (aiActiveLocked ? [{ id: 'single', label: name.trim(), minutes: editAiMinutes }] : []);
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
@@ -428,7 +519,12 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
         automaticallyAdjustKeyboardInsets
       >
         <Section title="태스크 이름">
-          <FormField value={name} onChangeText={setName} placeholder="태스크 이름을 입력해 주세요." />
+          <FormField value={name} onChangeText={onChangeName} placeholder="태스크 이름을 입력해 주세요." editable={!nameLocked} />
+          {nameLocked ? (
+            <AppText variant="statCaption" color={COLORS.textWeak}>
+              {aiSavedEdit ? 'AI 제안 시간이 적용된 태스크는 이름을 바꿀 수 없어요.' : 'AI로 나눈 뒤에는 태스크 이름을 바꿀 수 없어요.'}
+            </AppText>
+          ) : null}
         </Section>
 
         <Section
@@ -492,10 +588,26 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
         <Section title="소요 시간">
           <View style={styles.stack4}>
             {!hideDirectInput && (
-              <DurationInput hours={hours} minutes={minutes} onChangeHours={setHours} onChangeMinutes={setMinutes} />
+              <DurationInput hours={hours} minutes={minutes} onChangeHours={onChangeHours} onChangeMinutes={onChangeMinutes} />
             )}
-            {isEdit ? null : prediction == null ? (
-              <AiPredictPrompt enabled={(hasSubtasks ? anyTimed : durationMin > 0) && !predicting} predicting={predicting} onPredict={onPredict} />
+            {aiActiveLocked ? (
+              // 이미 AI 제안값으로 저장된 작업: AI 재호출 없이 적용 상태만 보여준다 (직접 입력을 바꾸면 직접 입력으로 전환)
+              <AiPredictResult
+                predictedMinutes={editAiMinutes}
+                baseMinutes={origMin}
+                hasSubtasks={false}
+                applied
+                locked
+                onDetail={() => setDetailOpen(true)}
+                onApply={() => {}}
+              />
+            ) : prediction == null ? (
+              <AiPredictPrompt
+                enabled={(hasSubtasks ? anyTimed : durationMin > 0) && !predicting && !editLockedHint}
+                predicting={predicting}
+                onPredict={onPredict}
+                lockedHint={editLockedHint}
+              />
             ) : (
               <AiPredictResult
                 predictedMinutes={prediction.minutes}
@@ -506,6 +618,11 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
                 onApply={applyPrediction}
               />
             )}
+            {prediction?.fallback ? (
+              <AppText variant="statCaption" color={COLORS.textWeak}>
+                AI 분석을 쓰지 못해 내 작업 기록으로 계산한 제안이에요.
+              </AppText>
+            ) : null}
           </View>
         </Section>
 
@@ -534,7 +651,7 @@ export default function TaskCreateScreen({ navigation, route }: Props) {
       <TaskDetailDialog
         visible={detailOpen}
         items={detailItems}
-        totalMinutes={prediction?.minutes ?? 0}
+        totalMinutes={prediction?.minutes ?? (aiActiveLocked ? editAiMinutes : 0)}
         onClose={() => setDetailOpen(false)}
       />
     </SafeAreaView>

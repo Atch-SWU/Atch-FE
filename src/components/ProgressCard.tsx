@@ -20,14 +20,14 @@ export default function ProgressCard({
   return (
     <View style={styles.card}>
       <View style={styles.top}>
-        <View>
+        <View style={styles.texts}>
           <View style={styles.badgeRow}>
             <View style={styles.badge}>
               <AppText variant="progressBadge" color={COLORS.primary}>{badgeLabel}</AppText>
             </View>
-            {parent ? <AppText variant="progressMeta" color={COLORS.textWeak}>{parent}</AppText> : null}
+            {parent ? <AppText variant="progressMeta" color={COLORS.textWeak} numberOfLines={1} style={styles.parent}>{parent}</AppText> : null}
           </View>
-          <AppText variant="progressTitle" color={COLORS.textMain} style={styles.title}>{title}</AppText>
+          <AppText variant="progressTitle" color={COLORS.textMain} numberOfLines={1} style={styles.title}>{title}</AppText>
         </View>
         <Pressable onPress={onPlay} style={styles.play}>
           <PlayIcon width={20} height={20} color={COLORS.textInverse} />
@@ -59,6 +59,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  // 제목이 길어도 재생 버튼을 밀어내지 않도록 남는 폭만 쓰고, 넘치면 한 줄에서 말줄임(…)
+  texts: { flex: 1, marginRight: 12 },
+  parent: { flexShrink: 1 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   badge: {
     alignSelf: 'flex-start',

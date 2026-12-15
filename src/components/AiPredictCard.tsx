@@ -7,16 +7,18 @@ interface AiPredictPromptProps {
   enabled: boolean;
   onPredict: () => void;
   predicting?: boolean;
+  /** 예측을 쓸 수 없는 이유 (있으면 기본 안내 대신 표시) */
+  lockedHint?: string;
 }
 
-export function AiPredictPrompt({ enabled, onPredict, predicting }: AiPredictPromptProps) {
+export function AiPredictPrompt({ enabled, onPredict, predicting, lockedHint }: AiPredictPromptProps) {
   const showHint = !enabled && !predicting;
   return (
     <View style={styles.prompt}>
       <View>
         <AppText variant="aiCardTitle" color={COLORS.textMain}>AI로 시간 예측하기</AppText>
         {showHint && (
-          <AppText variant="aiCardSub" color={COLORS.textSub} style={styles.gap}>예측 소요시간을 먼저 입력해주세요</AppText>
+          <AppText variant="aiCardSub" color={COLORS.textSub} style={styles.gap}>{lockedHint ?? '예측 소요시간을 먼저 입력해주세요'}</AppText>
         )}
       </View>
       <Pressable
@@ -36,12 +38,14 @@ interface AiPredictResultProps {
   hasSubtasks: boolean;
   /** AI 제안을 선택해 둔 상태 */
   applied?: boolean;
+  /** true면 적용 상태를 바꿀 수 없다 (이미 AI 제안값으로 저장된 작업) */
+  locked?: boolean;
   onDetail: () => void;
   onApply: () => void;
 }
 
 /** AI 예측 결과 (피그마 6:4837): 161h r12, 상세 확인 / 적용하기 */
-export function AiPredictResult({ predictedMinutes, baseMinutes, hasSubtasks, applied, onDetail, onApply }: AiPredictResultProps) {
+export function AiPredictResult({ predictedMinutes, baseMinutes, hasSubtasks, applied, locked, onDetail, onApply }: AiPredictResultProps) {
   const diff = predictedMinutes - baseMinutes;
   const diffText = diff > 0 ? `${formatMinutes(diff)}의 여유를 더했어요` : diff < 0 ? `${formatMinutes(-diff)}을 줄였어요` : '그대로가 좋겠어요';
   return (
@@ -55,8 +59,8 @@ export function AiPredictResult({ predictedMinutes, baseMinutes, hasSubtasks, ap
         <Pressable style={[styles.resultBtn, { backgroundColor: COLORS.fillSoft }]} onPress={onDetail}>
           <AppText variant="aiResultBtn" color={COLORS.textWeak}>상세 확인</AppText>
         </Pressable>
-        <Pressable style={[styles.resultBtn, { backgroundColor: applied ? COLORS.fillDark : COLORS.primary }]} onPress={onApply}>
-          <AppText variant="aiResultBtn" color={COLORS.textInverse}>{applied ? '적용됨 (취소)' : '적용하기'}</AppText>
+        <Pressable disabled={locked} style={[styles.resultBtn, { backgroundColor: applied ? COLORS.fillDark : COLORS.primary }]} onPress={onApply}>
+          <AppText variant="aiResultBtn" color={COLORS.textInverse}>{locked ? '적용됨' : applied ? '적용됨 (취소)' : '적용하기'}</AppText>
         </Pressable>
       </View>
     </View>

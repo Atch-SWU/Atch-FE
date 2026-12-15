@@ -36,6 +36,7 @@ interface HomeTask {
   /** 카드 칩 문구: "예상 30분" 또는 진행한 적이 있으면 "남은 25분" */
   chipText: string;
   elapsedSec: number;
+  paused: boolean;
 }
 
 const toHomeTask = (t: TodoResponse): HomeTask => ({
@@ -45,6 +46,7 @@ const toHomeTask = (t: TodoResponse): HomeTask => ({
   estimateText: estimateText(t),
   chipText: chipText(t),
   elapsedSec: t.actualDurationSeconds,
+  paused: t.status === 'PAUSED',
 });
 
 /** 받침 유무에 따라 '로' / '으로' */
@@ -127,7 +129,7 @@ export default function HomeScreen() {
   const startTimerFor = (t: HomeTask) => {
     const idx = tasks.findIndex((x) => x.id === t.id);
     const next = idx >= 0 ? tasks[idx + 1] : undefined;
-    const toParam = (h: HomeTask) => ({ id: Number(h.id), title: h.title, estimateText: h.estimateText, elapsedSec: h.elapsedSec });
+    const toParam = (h: HomeTask) => ({ id: Number(h.id), title: h.title, estimateText: h.estimateText, elapsedSec: h.elapsedSec, paused: h.paused });
     navigation.navigate('Timer', { task: toParam(t), nextTask: next ? toParam(next) : null });
   };
 
@@ -372,7 +374,7 @@ export default function HomeScreen() {
         visible={stage === 'ready'}
         title="이제 전환할 수 있어요"
         body={`‘${focusTitle}’를 아직 마무리 하지 않았어요.\n‘${target?.title ?? ''}’로 바꿔서 시작할까요?`}
-        primaryLabel="다른 작업 진행하기"
+        primaryLabel={`${focusTitle.length > 14 ? focusTitle.slice(0, 14) + '…' : focusTitle} 마무리하기`}
         secondaryLabel={`${target ? withRo(target.title) : ''} 전환`}
         hint="대기 시간은 설정에서 바뀔 수 있어요."
         onPrimary={keepCurrent}
