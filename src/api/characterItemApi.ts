@@ -184,7 +184,7 @@ export async function getCharacter(): Promise<CharacterResponse> {
 export async function equipCharacterItem(
     category: CharacterItemCategory,
     characterItemId: number,
-): Promise<void> {
+): Promise<CharacterSlot | null> {
     const response = await authenticatedFetch(
         `${BASE_URL}/api/v1/character/equipment/${category}`,
         {
@@ -208,6 +208,9 @@ export async function equipCharacterItem(
                 `아이템 장착에 실패했어요. (${response.status})`,
         );
     }
+
+    // 200: 적용된 장착 슬롯 (이 값으로 화면의 해당 슬롯만 갱신한다)
+    return (await response.json().catch(() => null)) as CharacterSlot | null;
 }
 
 

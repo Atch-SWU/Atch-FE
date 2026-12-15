@@ -4,13 +4,12 @@ import {
     StyleSheet,
     Pressable,
     Animated,
-    Image,
     Text,
 } from 'react-native';
 
 import AppText from '../components/AppText';
 import { COLORS } from '../constants/token';
-import ReportCharacter from '../assets/icon/auth-logo.png';
+import Character from '../components/Character';
 
 import RoundedChevron from '../components/RoundedChevron';
 import MessageBubble from '../components/MessageBubble';
@@ -425,11 +424,7 @@ export default function DailyReport() {
 
                     {report && isAllZero ? (
                         <View style={styles.emptySection}>
-                            <Image
-                                source={ReportCharacter}
-                                style={styles.emptyImage}
-                                resizeMode="contain"
-                            />
+                            <Character size={216} style={styles.emptyImage} />
 
                             <AppText
                                 variant="bodyTask"
@@ -445,11 +440,7 @@ export default function DailyReport() {
                         <>
                             {/* 캐릭터 이미지 + 멘트 */}
                             <View style={styles.characterSection}>
-                                <Image
-                                    source={ReportCharacter}
-                                    style={styles.characterImage}
-                                    resizeMode="contain"
-                                />
+                                <Character size={180} />
 
                                 {peakHour !== null && (
                                     <View style={styles.messageBubbleWrapper}>
@@ -623,8 +614,6 @@ const styles = StyleSheet.create({
     },
 
     emptyImage: {
-        width: 216,
-        height: 180,
         opacity: 0.3,
     },
 

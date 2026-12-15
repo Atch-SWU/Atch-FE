@@ -19,6 +19,8 @@ export interface TodoResponse {
   completedAt: string | null;
   userEstimatedDurationMinutes: number;
   aiEstimatedDurationMinutes: number | null;
+  /** 최종 선택 유형: USER=직접 입력값, AI=AI 제안값, 미설정이면 null */
+  selectedEstimateType?: 'USER' | 'AI' | null;
   /** 최종 적용되는 예상 시간(분) */
   /** 예상 시간을 입력하지 않은 작업은 null/0 */
   estimatedDurationMinutes: number | null;
@@ -63,6 +65,16 @@ export async function fetchTodosByDate(date: string, statuses?: TodoStatus[]): P
   const params = [`date=${date}`, 'size=100'];
   if (statuses && statuses.length > 0) params.push(`status=${statuses.join(',')}`);
   const res = await apiClient.get<TodoPageResponse>(`${BASE}?${params.join('&')}`);
+  // TODO(임시 디버그): 마감 초과 작업이 두 번 보이는 원인 확인용. 확인 후 삭제
+  if (__DEV__) {
+    console.log(
+      `[todos ${date}]`,
+      res.items.map((t) => ({
+        id: t.id, title: t.title, status: t.status, overdue: t.overdue, rolledOver: t.rolledOver,
+        currentScheduleDate: t.currentScheduleDate, startAt: t.startAt, dueAt: t.dueAt,
+      })),
+    );
+  }
   return res.items;
 }
 
@@ -110,6 +122,16 @@ export function getErrorMessage(error: unknown): string {
     if (error.code === 'TODO_PAUSE_REQUIRED') return '진행 중인 작업이에요. 먼저 일시정지해 주세요.';
     if (error.code === 'TODO_REOPEN_REQUIRED') return '완료된 작업이에요. 완료를 취소한 뒤 수정해 주세요.';
     if (error.status === 404) return '이미 삭제되었거나 찾을 수 없는 작업이에요.';
+    if (error.status === 429) {
+      return error.retryAfterSeconds
+        ? `요청이 너무 많아요. ${error.retryAfterSeconds}초 뒤에 다시 시도해 주세요.`
+        : '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.';
+    }
+    if (error.status === 503) return '서버가 잠시 불안정해요. 잠시 뒤에 다시 시도해 주세요.';
+    // 입력 검증 실패(400)는 서버가 알려 준 필드별 이유를 함께 보여준다
+    if (error.status === 400 && error.errors && error.errors.length > 0) {
+      return `${error.message}\n${error.errors.map((e) => `· ${e.reason}`).join('\n')}`;
+    }
     return error.message;
   }
   return '알 수 없는 오류가 발생했어요.';
@@ -138,8 +160,11 @@ export const chipText = (t: TodoResponse) => {
   return `남은 ${formatMinutes(left)}`;
 };
 
-/** "45분 진행" */
-export const progressText = (t: TodoResponse, seconds: number = t.actualDurationSeconds) => `${Math.floor(seconds / 60)}분 진행`;
+/** "45분 진행" (1분 미만은 "35초 진행") */
+export const progressText = (t: TodoResponse, seconds: number = t.actualDurationSeconds) => {
+  const sec = Math.max(0, Math.floor(seconds));
+  return sec < 60 ? `${sec}초 진행` : `${Math.floor(sec / 60)}분 진행`;
+};
 
 /** 예상 시간 대비 진행률 0~100 */
 export const progressPercent = (t: TodoResponse, seconds: number = t.actualDurationSeconds) =>

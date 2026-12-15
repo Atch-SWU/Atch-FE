@@ -18,6 +18,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import AppText from '../components/AppText';
 import CharacterItemCell from '../components/CharacterItemCell';
+import Character from '../components/Character';
+import { ITEM_LAYER_IMAGES, setEquippedSlots, applyEquippedSlot, clearEquippedSlot } from '../utils/characterStore';
 import SettingsIcon from '../assets/icon/settings.svg';
 import { COLORS } from '../constants/token';
 import { RootStackParamList } from '../navigation/types';
@@ -61,13 +63,7 @@ interface CharacterItem {
     equipped: boolean;
 }
 
-// 서버 아이템 ID와 캐릭터 착용용 로컬 PNG 연결
-const ITEM_IMAGES: Record<number, ImageSourcePropType> = {
-    1: require('../assets/items/accessory/cook.png'),
-    2: require('../assets/items/accessory/cream.png'),
-    3: require('../assets/items/accessory/towel.png'),
-    4: require('../assets/items/accessory/towel.png'),
-};
+const ITEM_IMAGES = ITEM_LAYER_IMAGES;
 
 // 백엔드 category 값을 화면 카테고리로 변환
 function convertCategory(
@@ -179,9 +175,12 @@ export default function ShopScreen({
     const [detailError, setDetailError] = useState<string | null>(null);
 
     // 전체 아이템 카탈로그 조회
-    const loadItems = useCallback(async () => {
-        setIsLoading(true);
-        setLoadError(null);
+    // silent=true: 장착·해제 직후 갱신처럼 목록을 그대로 둔 채 값만 바꾼다 (로딩 표시로 그리드가 비면 스크롤이 맨 위로 튄다)
+    const loadItems = useCallback(async (silent = false) => {
+        if (!silent) {
+            setIsLoading(true);
+            setLoadError(null);
+        }
 
         try {
             const response = await getCharacterItemCatalog({
@@ -191,13 +190,15 @@ export default function ShopScreen({
 
             setItems(response.items.map(convertCatalogItem));
         } catch (error) {
-            setLoadError(
-                error instanceof CharacterItemError
-                    ? error.message
-                    : '아이템 목록을 불러오지 못했어요.',
-            );
+            if (!silent) {
+                setLoadError(
+                    error instanceof CharacterItemError
+                        ? error.message
+                        : '아이템 목록을 불러오지 못했어요.',
+                );
+            }
         } finally {
-            setIsLoading(false);
+            if (!silent) setIsLoading(false);
         }
     }, []);
 
@@ -206,6 +207,7 @@ export default function ShopScreen({
         try {
             const response = await getCharacter();
             setCharacter(response);
+            setEquippedSlots(response.slots);
 
             console.log('캐릭터 조회 성공:', response);
         } catch (error) {
@@ -241,18 +243,28 @@ export default function ShopScreen({
                 if (item.equipped) {
                     await unequipCharacterItem(apiCategory);
                     console.log('아이템 장착 해제 성공');
+                    // 204 성공 → 해당 슬롯만 기본 모습으로
+                    clearEquippedSlot(apiCategory);
+                    setItems((prev) =>
+                        prev.map((it) => (it.id === item.id ? { ...it, equipped: false } : it)),
+                    );
                 } else {
-                    await equipCharacterItem(
+                    const slot = await equipCharacterItem(
                         apiCategory,
                         Number(item.id),
                     );
                     console.log('아이템 장착 성공');
+                    // 응답의 슬롯으로 해당 슬롯만 교체하고, 같은 카테고리의 기존 아이템은 해제 표시
+                    if (slot) applyEquippedSlot(slot);
+                    else void loadCharacter();
+                    setItems((prev) =>
+                        prev.map((it) =>
+                            it.category === item.category
+                                ? { ...it, equipped: it.id === item.id }
+                                : it,
+                        ),
+                    );
                 }
-
-                await Promise.all([
-                    loadItems(),
-                    loadCharacter(),
-                ]);
             } catch (error) {
                 console.log('아이템 장착/해제 실패:', error);
 
@@ -264,7 +276,7 @@ export default function ShopScreen({
                 Alert.alert('아이템 처리 실패', message);
             }
         },
-        [loadItems, loadCharacter],
+        [loadCharacter],
     );
 
     // 미보유 아이템 상세 바텀시트 열기
@@ -392,28 +404,6 @@ export default function ShopScreen({
             ? items
             : items.filter((item) => item.category === category);
 
-    // 실제 캐릭터 장착 슬롯을 기준으로 착용 이미지 구성
-    const equippedItems = (character?.slots ?? []).flatMap((slot) => {
-        if (!slot.item) {
-            return [];
-        }
-
-        const layerImage = ITEM_IMAGES[slot.item.id];
-        const convertedCategory = convertCategory(slot.category);
-
-        if (!layerImage || !convertedCategory) {
-            return [];
-        }
-
-        return [
-            {
-                id: String(slot.item.id),
-                category: convertedCategory,
-                layerImage,
-            },
-        ];
-    });
-
     // 상세 아이템 이미지
     // 상세 API 이미지가 없으면 카탈로그 이미지,
     // 그것도 없으면 로컬 아이템 이미지 사용
@@ -463,42 +453,7 @@ export default function ShopScreen({
             {/* 캐릭터 이미지 및 장착 아이템 레이어 */}
             <View style={styles.characterArea}>
                 <View style={styles.characterStack}>
-                    {/* 배경 아이템 */}
-                    {equippedItems
-                        .filter((item) => item.category === '배경')
-                        .map((item) => (
-                            <Image
-                                key={item.id}
-                                source={item.layerImage}
-                                style={styles.characterLayer}
-                                resizeMode="contain"
-                            />
-                        ))}
-
-                    {/* 기본 캐릭터 */}
-                    <Image
-                        source={require('../assets/items/metch.png')}
-                        style={styles.characterLayer}
-                        resizeMode="contain"
-                    />
-
-                    {/* 색상, 눈, 악세서리 아이템 */}
-                    {(['색상', '눈', '악세서리'] as const).map(
-                        (categoryName) =>
-                            equippedItems
-                                .filter(
-                                    (item) =>
-                                        item.category === categoryName,
-                                )
-                                .map((item) => (
-                                    <Image
-                                        key={item.id}
-                                        source={item.layerImage}
-                                        style={styles.characterLayer}
-                                        resizeMode="contain"
-                                    />
-                                )),
-                    )}
+                    <Character size={252} style={styles.characterLayer} />
                 </View>
             </View>
 
@@ -585,7 +540,7 @@ export default function ShopScreen({
                                 {loadError}
                             </AppText>
 
-                            <Pressable onPress={loadItems}>
+                            <Pressable onPress={() => void loadItems()}>
                                 <AppText
                                     variant="shopTitle"
                                     color={COLORS.gray800}
@@ -602,6 +557,16 @@ export default function ShopScreen({
                                 style={styles.emptyText}
                             >
                                 할 일을 끝내고 아이템을 모아보세요!
+                            </AppText>
+                        </View>
+                    ) : visibleItems.length === 0 ? (
+                        <View style={styles.categoryEmptyContainer}>
+                            <AppText
+                                variant="shopTitle"
+                                color={COLORS.gray400}
+                                style={styles.emptyText}
+                            >
+                                업데이트 예정이에요!
                             </AppText>
                         </View>
                     ) : (
@@ -932,6 +897,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         paddingVertical: 30,
         gap: 12,
+    },
+
+    // 아이템이 없는 카테고리 안내
+    categoryEmptyContainer: {
+        width: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 40,
     },
 
     emptyText: {

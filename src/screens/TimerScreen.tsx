@@ -205,10 +205,13 @@ export default function TimerScreen({ navigation, route }: Props) {
     const wasOvertime = pausedFrom === 'overtime';
     if (task.id != null) {
       setBusy(true);
-      const request = async () =>
-        serverPausedRef.current && latestRef.current != null
-          ? resumeTimer(task.id as number, latestRef.current)
-          : startTimer(task.id as number, await fetchLatestSessionId(task.id as number));
+      // 일시정지한 작업은 집중 대상이 비어 있어도(다른 작업을 완료한 뒤 등) 시작이 아니라 재개 API 를 써야 한다
+      const request = async () => {
+        if (serverPausedRef.current && latestRef.current != null) return resumeTimer(task.id as number, latestRef.current);
+        const latest = await fetchLatestSessionId(task.id as number);
+        if (task.paused && latest != null) return resumeTimer(task.id as number, latest);
+        return startTimer(task.id as number, latest);
+      };
       try {
         applyServer(await request(), 'run');
       } catch (e) {
@@ -233,8 +236,30 @@ export default function TimerScreen({ navigation, route }: Props) {
               return;
             }
           } else {
-            Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));
-            return;
+            // 화면이 알던 상태와 서버 상태가 어긋난 409: 서버의 현재 상태를 보고 맞는 방법으로 한 번 더 시도한다
+            try {
+              if (current && current.focusTodoId === task.id && current.state === 'RUNNING') {
+                // 이미 이 작업이 실행 중 (중복 누름 등) → 화면만 서버에 맞춘다
+                applyServer(current, 'run');
+              } else if (current && current.focusTodoId != null && current.focusTodoId !== task.id) {
+                // 다른 작업이 집중 대상으로 남아 있으면 시작·재개가 아니라 작업 전환이 필요하다
+                Alert.alert(
+                  '다른 작업이 진행 중이에요',
+                  `'${current.focusTodoTitle ?? '다른 작업'}'을(를) 먼저 일시정지하거나 홈에서 전환해 주세요.`,
+                );
+                return;
+              } else {
+                // 시작과 재개 중 잘못 고른 경우: 일시정지한 작업은 재개, 그 외는 시작 API만 받는다
+                const triedResume = (serverPausedRef.current && latestRef.current != null) || !!task.paused;
+                const latest = await fetchLatestSessionId(task.id as number);
+                if (triedResume) applyServer(await startTimer(task.id as number, latest), 'run');
+                else if (latest != null) applyServer(await resumeTimer(task.id as number, latest), 'run');
+                else throw e;
+              }
+            } catch (e3) {
+              Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e3));
+              return;
+            }
           }
         } else {
           Alert.alert('타이머를 시작하지 못했어요', getErrorMessage(e));

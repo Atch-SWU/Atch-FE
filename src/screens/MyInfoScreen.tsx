@@ -34,10 +34,6 @@ export default function MyInfoScreen({ navigation }: Props) {
         };
     }, []);
 
-    const [snsOneEnabled, setSnsOneEnabled] = useState(true);
-    const [snsTwoEnabled, setSnsTwoEnabled] = useState(false);
-    const [snsThreeEnabled, setSnsThreeEnabled] = useState(false);
-
     // 회원 탈퇴 모달
     const [showWithdrawModal, setShowWithdrawModal] = useState(false);
     const [isWithdrawing, setIsWithdrawing] = useState(false);
@@ -187,116 +183,6 @@ export default function MyInfoScreen({ navigation }: Props) {
                 </Pressable>
             </View>
 
-            {/* SNS 계정 연동 */}
-            <View style={styles.snsSection}>
-                <AppText
-                    variant="settingsRowLabel"
-                    color={COLORS.gray700}
-                    style={styles.sectionTitle}
-                >
-                    SNS 계정 연동
-                </AppText>
-
-                <View style={styles.snsCard}>
-                    <AppText
-                        variant="settingsRowLabel"
-                        color={COLORS.black}
-                        style={styles.cardLabel}
-                    >
-                        Apple 연동
-                    </AppText>
-
-                    <Pressable
-                        onPress={() => setSnsOneEnabled(!snsOneEnabled)}
-                        hitSlop={8}
-                    >
-                        <View
-                            style={[
-                                styles.toggle,
-                                snsOneEnabled
-                                    ? styles.toggleOn
-                                    : styles.toggleOff,
-                            ]}
-                        >
-                            <View
-                                style={[
-                                    styles.toggleCircle,
-                                    snsOneEnabled
-                                        ? styles.circleOn
-                                        : styles.circleOff,
-                                ]}
-                            />
-                        </View>
-                    </Pressable>
-                </View>
-
-                <View style={styles.snsCardSpacing}>
-                    <AppText
-                        variant="settingsRowLabel"
-                        color={COLORS.black}
-                        style={styles.cardLabel}
-                    >
-                        카카오 연동
-                    </AppText>
-
-                    <Pressable
-                        onPress={() => setSnsTwoEnabled(!snsTwoEnabled)}
-                        hitSlop={8}
-                    >
-                        <View
-                            style={[
-                                styles.toggle,
-                                snsTwoEnabled
-                                    ? styles.toggleOn
-                                    : styles.toggleOff,
-                            ]}
-                        >
-                            <View
-                                style={[
-                                    styles.toggleCircle,
-                                    snsTwoEnabled
-                                        ? styles.circleOn
-                                        : styles.circleOff,
-                                ]}
-                            />
-                        </View>
-                    </Pressable>
-                </View>
-
-                <View style={styles.snsCardSpacing}>
-                    <AppText
-                        variant="settingsRowLabel"
-                        color={COLORS.black}
-                        style={styles.cardLabel}
-                    >
-                        Google 연동
-                    </AppText>
-
-                    <Pressable
-                        onPress={() => setSnsThreeEnabled(!snsThreeEnabled)}
-                        hitSlop={8}
-                    >
-                        <View
-                            style={[
-                                styles.toggle,
-                                snsThreeEnabled
-                                    ? styles.toggleOn
-                                    : styles.toggleOff,
-                            ]}
-                        >
-                            <View
-                                style={[
-                                    styles.toggleCircle,
-                                    snsThreeEnabled
-                                        ? styles.circleOn
-                                        : styles.circleOff,
-                                ]}
-                            />
-                        </View>
-                    </Pressable>
-                </View>
-            </View>
-
             {/* 회원 탈퇴 모달 */}
             <WithdrawModal
                 visible={showWithdrawModal}
@@ -388,70 +274,6 @@ const styles = StyleSheet.create({
         fontSize: 15,
         lineHeight: 20,
         color: COLORS.gray400,
-    },
-
-    /* SNS 계정 연동 */
-    snsSection: {
-        marginTop: 32,
-    },
-
-    snsCard: {
-        marginTop: 15,
-        width: '100%',
-        backgroundColor: COLORS.white,
-        borderRadius: 12,
-        paddingHorizontal: 20,
-        paddingVertical: 22,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-
-    snsCardSpacing: {
-        marginTop: 10,
-        width: '100%',
-        backgroundColor: COLORS.white,
-        borderRadius: 12,
-        paddingHorizontal: 20,
-        paddingVertical: 22,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-
-
-    /* 토글 */
-    toggle: {
-        width: 48,
-        height: 29,
-        borderRadius: 15,
-        justifyContent: 'center',
-        paddingHorizontal: 3,
-    },
-
-    toggleOn: {
-        backgroundColor: COLORS.black,
-        alignItems: 'flex-end',
-    },
-
-    toggleOff: {
-        backgroundColor: COLORS.gray300,
-        alignItems: 'flex-start',
-    },
-
-    toggleCircle: {
-        width: 23,
-        height: 23,
-        borderRadius: 12,
-        backgroundColor: COLORS.white,
-    },
-
-    circleOn: {
-        marginRight: 0,
-    },
-
-    circleOff: {
-        marginLeft: 0,
     },
 
 });

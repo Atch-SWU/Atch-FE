@@ -1,4 +1,5 @@
-import { apiClient } from './apiClient';
+import { apiClient, ApiError } from './apiClient';
+import { getErrorMessage } from './todoApi';
 import type { TodoInput, TodoResponse } from './todoApi';
 
 // ===== 타입 (스웨거 api-docs.json 기준) =====
@@ -81,9 +82,12 @@ interface DecomposedCreateResponse {
 const AI = '/api/v1/ai';
 
 /** 저장 전 새 작업의 AI 초안 발급 */
-/** parentDraftId 를 주면 분해 후 사용자가 직접 추가한 세부 작업의 초안을 발급 */
-export const createDraft = (parentDraftId?: string) =>
-  apiClient.post<AiDraft>(`${AI}/drafts`, parentDraftId ? { parentDraftId } : {});
+/** parentDraftId 를 주면 분해 후 사용자가 직접 추가한 세부 작업의 초안을 발급, todoId 를 주면 이미 저장된 본인 투두(수정 화면)의 초안을 발급 */
+export const createDraft = (parentDraftId?: string, todoId?: number) =>
+  apiClient.post<AiDraft>(
+    `${AI}/drafts`,
+    parentDraftId ? { parentDraftId } : todoId != null ? { todoId } : {},
+  );
 
 export const decomposeTask = (input: Schedule & {
   draftId: string;
@@ -108,5 +112,26 @@ export const predictTimeBatch = (input: {
 
 export const createDecomposedTodos = (input: DecomposedCreateInput) =>
   apiClient.post<DecomposedCreateResponse>('/api/v1/todos/decomposed', input);
+
+/** AI 호출 단계 (오류 문구를 단계별로 나누기 위함) */
+export type AiStep = 'draft' | 'decompose' | 'predict' | 'save';
+
+/**
+ * 스웨거의 AI·투두 생성 오류 응답을 화면 문구로 바꾼다.
+ * 409: AI 호출 진행 중 / 이미 성공한 작업에 다른 입력 / 만료되었거나 입력이 다른 제안
+ * 429: 사용자별 호출 제한 (Retry-After) · 502/504: 외부 AI 실패·시간 초과 · 503: 서버 장애
+ */
+export function getAiErrorMessage(error: unknown, step: AiStep): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409) {
+      if (step === 'decompose') return '이 작업은 AI가 이미 처리 중이거나 다른 내용으로 나눈 기록이 있어요. 잠시 뒤 다시 시도해 주세요.';
+      if (step === 'predict') return '이 작업은 AI가 이미 처리 중이거나 다른 입력으로 예측한 기록이 있어요. 잠시 뒤 다시 시도해 주세요.';
+      if (step === 'save') return 'AI 제안이 만료됐거나 입력이 바뀌었어요. 시간을 다시 예측하거나 AI 제안 없이 추가해 주세요.';
+    }
+    if (error.status === 502 && step === 'decompose') return 'AI가 작업을 나누지 못했어요. 다시 시도하거나 나누지 않고 추가해 주세요.';
+    if (error.status === 504 && step === 'decompose') return 'AI 응답이 너무 오래 걸려요. 잠시 뒤 다시 시도하거나 나누지 않고 추가해 주세요.';
+  }
+  return getErrorMessage(error);
+}
 
 export type { TodoInput };

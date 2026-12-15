@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { View, ScrollView, Alert, Image, StyleSheet } from 'react-native';
+import Character from '../components/Character';
+import { View, ScrollView, Alert, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -72,6 +73,10 @@ export default function ToDoListScreen() {
     !loading && !error &&
     startedTasks.length === 0 && overdueTasks.length === 0 && dayTasks.length === 0 &&
     doneTasks.length > 0;
+  // 오늘 할 일만 없고 진행중·마감 초과 작업이 있으면 '오늘 할 일' 영역을 아예 숨긴다
+  const hideDaySection = !loading && !error && dayTasks.length === 0 && (startedTasks.length > 0 || overdueTasks.length > 0);
+  // 아무 작업도 없는 상태 (완료 작업도 없음)
+  const noTasks = !loading && !error && items.length === 0;
   const dow = WEEKDAY_KR[new Date(selected.y, selected.m, selected.day).getDay()];
 
   const onEdit = (t: TodoResponse) => {
@@ -145,7 +150,7 @@ export default function ToDoListScreen() {
                   progressText={progressText(t, secondsOf(t))}
                   onPlay={() =>
                     navigation.navigate('Timer', {
-                      task: { id: t.id, title: t.title, estimateText: estimateText(t), elapsedSec: t.actualDurationSeconds },
+                      task: { id: t.id, title: t.title, estimateText: estimateText(t), elapsedSec: t.actualDurationSeconds, paused: t.status === 'PAUSED' },
                     })
                   }
                 />
@@ -175,6 +180,8 @@ export default function ToDoListScreen() {
         ) : null}
 
         {/* 오늘 할 일 */}
+        {hideDaySection ? null : (
+        <>
         <AppText variant="todoSection" color={COLORS.textMain} style={styles.label}>
           {isToday ? '오늘 할 일' : '할 일'}
         </AppText>
@@ -194,21 +201,27 @@ export default function ToDoListScreen() {
           ) : allDone ? (
             // 할 일을 모두 끝냈을 때의 빈 화면
             <View style={styles.allDone}>
-              <Image
-                source={require('../assets/character/metchi.png')}
-                style={styles.allDoneImage}
-                resizeMode="contain"
-              />
+              <Character size={190} style={styles.allDoneImage} />
               <AppText variant="popupSub" color={COLORS.gray400} style={styles.allDoneText}>
                 모든 작업을 완료했어요!
               </AppText>
             </View>
+          ) : noTasks ? (
+            // 등록된 작업이 하나도 없을 때의 빈 화면
+            <View style={styles.allDone}>
+              <Character size={190} style={styles.allDoneImage} />
+              <AppText variant="popupSub" color={COLORS.gray400} style={styles.allDoneText}>
+                등록된 할 일이 없어요!
+              </AppText>
+            </View>
           ) : (
             <AppText variant="bodySmall" color={COLORS.textWeak}>
-              {error ?? (loading ? '불러오는 중이에요.' : '등록된 할 일이 없어요.')}
+              {error ?? (loading ? '불러오는 중이에요.' : '')}
             </AppText>
           )}
         </View>
+        </>
+        )}
 
         {/* 완료 작업 */}
         {doneTasks.length > 0 ? (
@@ -242,6 +255,6 @@ const styles = StyleSheet.create({
   list: { marginTop: 12, gap: 10 },
   allDone: { alignItems: 'center', paddingTop: 36 },
   // 피그마의 연한 회색 캐릭터: 원본 캐릭터를 흐리게 표시해 비슷한 톤을 냄
-  allDoneImage: { width: 190, height: 159, opacity: 0.15 },
+  allDoneImage: { opacity: 0.15 },
   allDoneText: { marginTop: 28, textAlign: 'center' },
 });

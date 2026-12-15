@@ -16,16 +16,46 @@ type ApiRequestOptions = {
   requiresAuth?: boolean;
 };
 
+/** 입력 검증 실패 필드 (ErrorResponse.errors) */
+export interface FieldError {
+  field: string;
+  reason: string;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
+  /** 400 입력 검증 실패 시 필드별 이유 */
+  errors?: FieldError[];
+  /** 429 응답의 Retry-After(초) */
+  retryAfterSeconds?: number;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    extra?: { errors?: FieldError[]; retryAfterSeconds?: number },
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.errors = extra?.errors;
+    this.retryAfterSeconds = extra?.retryAfterSeconds;
   }
+}
+
+/** Retry-After 헤더 (초 또는 HTTP 날짜) → 초 */
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value) return undefined;
+
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds));
+
+  const at = Date.parse(value);
+  if (Number.isNaN(at)) return undefined;
+
+  return Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
 
 async function request<T>(
@@ -112,13 +142,23 @@ async function request<T>(
   if (!response.ok) {
     const errorData =
       typeof data === 'object' && data !== null
-        ? (data as { message?: string; code?: string })
+        ? (data as { message?: string; code?: string; errors?: unknown })
         : undefined;
+
+    const fieldErrors = Array.isArray(errorData?.errors)
+      ? (errorData!.errors as FieldError[]).filter(
+          (e) => e && typeof e.reason === 'string',
+        )
+      : undefined;
 
     throw new ApiError(
       response.status,
       errorData?.message ?? 'API 요청에 실패했습니다.',
       errorData?.code,
+      {
+        errors: fieldErrors && fieldErrors.length > 0 ? fieldErrors : undefined,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')),
+      },
     );
   }
 
